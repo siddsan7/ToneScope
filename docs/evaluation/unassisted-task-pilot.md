@@ -1,6 +1,6 @@
 # Unassisted task completion pilot
 
-Status **blocked on human sessions and qualified task clips**. The protocol in Section 7.6 of the implementation plan and the qualification checklist provide the existing formative study outline. This pilot uses the task-specific targets below. The repository has no completed participant rows for either condition.
+Status **blocked on independent listening and human sessions**. Four candidate sessions have passed software preflight. The protocol in Section 7.6 of the implementation plan and the qualification checklist provide the existing formative study outline. This pilot uses the task-specific targets below. The repository has no completed participant rows for either condition.
 
 ## Conditions and assignment
 
@@ -8,7 +8,31 @@ Use the same ToneScope build and audio system for both conditions. In the footer
 
 Begin with the existing plan's 5–8 musicians. Give each musician both tasks in both conditions. Alternate condition order by enrollment: odd IDs start with Microscope and even IDs with Controls + spectrum. Reverse that order for the second task. Swap task order every two IDs. For each task use two matched clips, A and B, with A first for IDs 1–2, B first for IDs 3–4, and repeat. Use a fresh saved session per trial. This balances the condition-by-clip assignments across each block of four while limiting recall of exact settings. Report any imbalance.
 
-Before enrollment, independently listen to the clips, confirm the paired versions are comparable and freeze the source/session hashes, scoring key, timeout, and setup. Use short clips under 10 seconds. Use 300 seconds per trial unless the preflight establishes a different common limit before enrollment. Use distinct practice audio for a common orientation to transport and control entry only. Keep the test scoring key and settings used to create the clips hidden. Disable any external help and use a local offline configuration with no provider access. Obtain consent and assign anonymous IDs. Any recording requires separate consent and private storage.
+Before enrollment, independently listen to the clips, confirm the paired versions are comparable and freeze the source/session hashes, scoring key, timeout, and setup. Use short clips under 10 seconds. Use 300 seconds per trial unless the preflight establishes a different common limit before enrollment. Use distinct practice audio for a common orientation to transport and control entry only. Keep the test scoring key and settings used to create the clips hidden. Disable external help and launch ToneScope as described below. Obtain consent and assign anonymous IDs. Any recording requires separate consent and private storage.
+
+## Prepare the candidate bundle
+
+Build the pinned desktop app and renderer. Use the two verified Guitar-TECHS P3 originals. The listening study's render directory already contains those exact WAVs as `original-1.wav` and `original-2.wav`. The preparation script checks their hashes against the repository's corpus lock. It reuses the listening study's driven-tone settings for the harshness beds, then adds a localized change for this separate task.
+
+```powershell
+$cli = 'build/windows-dev/tonescope_cli_artefacts/Release/tonescope_cli.exe'
+$app = 'build/windows-dev/ToneScope_artefacts/Release/ToneScope.exe'
+$bundle = 'artifacts/task-study-candidates'
+python qualification/usability/prepare.py --originals ../audible-success/artifacts/harshness-study-final --cli $cli --output $bundle
+./tests/ui/usability-preflight.ps1 -Executable $app -Bundle $bundle -Probe
+```
+
+Use a fresh output directory per generation. Each JSON under `trials/` references the adjacent WAV by name and SHA-256. Keep the attribution notice with these assets. The bundle manifest binds generated files to the renderer, source, and generator. The separate desktop identity binds the hardware-free session probe to the bundle manifest and desktop binary. Keep `private-review/` for the facilitator and independent listener. It contains interval keys, native render sidecars, full sampled compressor traces, matched edit examples, and unseeded references.
+
+The harshness pair uses eight-second excerpts, each with an equalized passage in a different location. Samples outside the seeded interval match the unseeded reference exactly. The compressor pair uses quieter, louder, then quieter repeats of a real guitar phrase. The loud phrase starts at a different position in each clip. The native trace checks for delayed reduction, release tail, and recovery. It measures sampled compressor state.
+
+Before viewing the key, have an independent listener mark the harsh passage and describe the compressor response in each clip. Then give the listener the private key and matched candidate edits in randomized order. Ask them to check location agreement, harshness reduction, retained pick attack, off-target tone, clearly audible compressor attack/release, and comparable difficulty across A and B. Reject or revise clips that fail. Freeze the accepted clips and scoring windows before enrollment.
+
+## Launch both arms without the assistant
+
+Close any existing ToneScope instance before launching the study build. Use `./tests/ui/usability-preflight.ps1 -Executable $app` for normal playback. The launcher assigns `TONESCOPE_NODE_PATH` to a fresh, absent executable. The native host gives this setting priority over bundled or installed Node and leaves the assistant unavailable. Use this same process for both views. In Microscope the Assistant tab must show **SERVICE UNAVAILABLE** with no prompt. Controls + spectrum has no Assistant tab. The hardware-free probe opens all four sessions through the native dialog, verifies both interfaces, submits a direct assistant request in each arm, and checks that no assistant data directory was created.
+
+For each trial, open its starting JSON, select the assigned workspace view, turn Loop off, and rewind to the start. Check that Processed and Full range are selected and that Freeze RMS match is off. Make these setup checks before handing over to the participant.
 
 ## Prompts and scoring
 
