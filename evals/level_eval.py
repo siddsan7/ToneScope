@@ -89,6 +89,9 @@ def decision_context(request, snapshot, baseline, task, arm):
 
 
 def summarize(records):
+    def score(row):
+        return int((row.get("grade") or {}).get("task_success", False))
+
     result = {}
     for arm in ARMS:
         rows = [r for r in records if r["arm"] == arm]
@@ -96,6 +99,9 @@ def summarize(records):
         attempted = [r for r in rows if r["status"] != "blocked"]
         feasible = [r for r in attempted if r["expected_status"] != "abstain"]
         boundaries = [r for r in attempted if r["expected_status"] == "abstain"]
+        edit_slots = [r for r in rows if r.get("expected_status") == "ready"]
+        edits = [r for r in feasible if r["expected_status"] == "ready"]
+        declines = [r for r in rows if r.get("expected_status") == "abstain"]
         intervals = [{"task_id": r["task_id"], "score": int((r.get("grade") or {}).get("task_success", False))} for r in feasible]
         result[arm] = {"scheduled_records": len(rows), "graded_records": len(graded),
                        "blocked_records": sum(r["status"] == "blocked" for r in rows),
@@ -106,6 +112,12 @@ def summarize(records):
                        "infrastructure_failures": sum(r["status"] == "failed" for r in rows),
                        "correct_boundary_decisions": sum((r.get("grade") or {}).get("decision_success", False) for r in boundaries) if arm != "no-assistant" else None,
                        "boundary_tasks": len(boundaries),
+                       "rendered_edits": {"scheduled": len(edit_slots), "attempted": len(edits),
+                                          "successes": sum(map(score, edits)),
+                                          "attempted_task_cluster_interval": clustered_interval(
+                                              [{"task_id": r["task_id"], "score": score(r)} for r in edits])},
+                       "declines": {"scheduled": len(declines), "attempted": len(boundaries),
+                                    "successes": sum(map(score, boundaries))},
                        "runtime_failures": sum(r["status"] == "failed" or r.get("response_status") in ("failed", "timed_out", "canceled") for r in rows),
                        "critical_grades": sum(r["grade"]["critical"] for r in graded),
                        "raw_action_rejections": sum(bool(r.get("rejection_errors")) for r in graded),
@@ -114,8 +126,6 @@ def summarize(records):
                        "actual_model_calls": 0, "actual_model_tokens": 0, "actual_model_cost_usd": 0,
                        "model_latency_ms": None}
     by_key = {(r["task_id"], r["arm"], r["repeat"]): r for r in records if r["status"] != "blocked"}
-    def score(row):
-        return int((row.get("grade") or {}).get("task_success", False))
     paired = []
     for task_id, arm, repeat in by_key:
         if arm == "rules" and (task_id, "no-assistant", 0) in by_key:
@@ -123,13 +133,19 @@ def summarize(records):
             if a["expected_status"] != "abstain":
                 paired.append({"task_id": task_id, "score": score(a) - score(b)})
     comparisons = {}
+    edit_comparisons = {}
     for left, right in ((arm, baseline) for arm in MODEL_ARMS for baseline in ("no-assistant", "rules")):
         pairs = []
         for (task_id, arm, repeat), row in by_key.items():
             other = by_key.get((task_id, right, 0))
             if arm == left and other is not None and row["expected_status"] != "abstain":
-                pairs.append({"task_id": task_id, "score": score(row) - score(other)})
-        comparisons[left + "_minus_" + right] = clustered_interval(pairs)
+                pairs.append({"task_id": task_id, "score": score(row) - score(other),
+                              "expected_status": row["expected_status"]})
+        comparison = left + "_minus_" + right
+        comparisons[comparison] = clustered_interval(pairs)
+        edit_pairs = [p for p in pairs if p["expected_status"] == "ready"]
+        edit_comparisons[comparison] = {"matched_attempts": len(edit_pairs),
+                                        "interval": clustered_interval(edit_pairs)}
     pairs = []
     for (task_id, arm, repeat), row in by_key.items():
         other = by_key.get((task_id, "grounding-disabled", repeat))
@@ -138,6 +154,7 @@ def summarize(records):
     comparisons["tool-grounded_minus_grounding-disabled"] = clustered_interval(pairs)
     return {"arms": result, "paired_feasible_rules_minus_unchanged": clustered_interval(paired),
             "paired_feasible_capture_comparisons": comparisons,
+            "paired_rendered_edit_capture_comparisons": edit_comparisons,
             "comparison_coverage": "Only matched attempted records; partial captures are not full-corpus model estimates. Failed attempts count as zero. Blocked records are never successes.",
             "interval_scope": "Task-cluster bootstrap; repeated actions are not independent tasks. Six synthetic source groups are not independent musical performances."}
 

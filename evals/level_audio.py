@@ -88,8 +88,10 @@ def grade_audio(task, baseline_path, candidate_path=None, *, status, patch=None)
     else:
         if patch is not None and patch != []:
             error("patch_for_non_ready_status", True)
+        if candidate_path is not None:
+            error("candidate_for_non_ready_status", True)
         if status == "abstain":
-            result["audio_success"] = expected == "abstain"
+            result["audio_success"] = expected == "abstain" and not result["critical"]
             result["task_success"] = result["decision_success"] and not result["errors"]
             return result
         if status != "noop":
