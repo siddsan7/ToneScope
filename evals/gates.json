@@ -17,6 +17,7 @@
     "contracts": [
       "IO-DECODE-001",
       "IO-DECODE-ONE-FRAME",
+      "IO-METER-ACCURACY-001",
       "IO-MALFORMED-corrupt",
       "IO-MALFORMED-truncated",
       "IO-MALFORMED-huge",

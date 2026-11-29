@@ -208,29 +208,44 @@ class Runner:
 
     def compressor_timing(self, folder):
         metrics = {}
-        for rate in (44100,48000,96000):
-            # Long settled low/high/low plateaus isolate both detector and reduction timing.
+        cases = [(str(rate), rate, 10, 150, .5) for rate in (44100, 48000, 96000)]
+        cases += [("fast-48000", 48000, .1, 10, .5), ("slow-8000", 8000, 100, 2000, 10)]
+        for name, rate, attack_ms, release_ms, recovery_seconds in cases:
+            # Keep the original half-second plateaus. Allow five time
+            # constants of recovery for the new 2-second release case.
             width = rate // 2
-            samples = [[.02]*width + [.5]*width + [.02]*width]
+            release_start = 2 * width
+            samples = [[.02]*width + [.5]*width + [.02]*int(recovery_seconds*rate)]
             params = {"compressor":True, "thresholdDb":-18, "ratio":4, "kneeDb":6,
-                      "attackMs":10, "releaseMs":150}
-            target = f"timing-{rate}.wav"
+                      "attackMs":attack_ms, "releaseMs":release_ms}
+            if rate == 8000:
+                params["toneHz"] = 3200
+            target = f"timing-{name}.wav"
             actual = self.render(folder, samples, params, output=target, rate=rate)
             source = read_wav(folder / (Path(target).stem + "-input.wav"))[1][0]
-            expected = compressor_reference(source, rate)
+            if len(actual) != 1 or len(actual[0]) != len(source):
+                raise AssertionError("compressor timing render changed sample count or channels")
+            expected = compressor_reference(source, rate, attack_ms=attack_ms, release_ms=release_ms)
             errors = [abs(20*math.log10(y/e)) for y,e in zip(actual[0], expected)]
-            close(max(errors),0,GATES["compressor_db"],"compressor time-domain dB curve")
+            worst_sample = max(range(len(errors)), key=errors.__getitem__)
+            close(errors[worst_sample],0,GATES["compressor_db"],"compressor time-domain dB curve")
             transitions = {}
-            for name, start, end in (("attack",width,2*width),("release",2*width,3*width)):
+            for transition, start, end in (("attack", width, release_start),
+                                           ("release", release_start, len(source))):
                 gain = [20*math.log10(y/x) for y,x in zip(actual[0][start:end],source[start:end])]
                 oracle = [20*math.log10(y/x) for y,x in zip(expected[start:end],source[start:end])]
                 target_gain = oracle[0] + (oracle[-1]-oracle[0])*(1-math.exp(-1))
                 direction = 1 if oracle[-1]>oracle[0] else -1
                 measured_cross = next(i for i,v in enumerate(gain) if direction*(v-target_gain)>=0)
                 expected_cross = next(i for i,v in enumerate(oracle) if direction*(v-target_gain)>=0)
-                close(measured_cross,expected_cross,max(GATES["compressor_timing_samples"],GATES["compressor_timing_relative"]*expected_cross),"compressor timing samples")
-                transitions[name] = {"measured_samples":measured_cross,"reference_samples":expected_cross}
-            metrics[str(rate)] = {"max_curve_error_db":max(errors), "transitions":transitions}
+                allowed = max(GATES["compressor_timing_samples"], GATES["compressor_timing_relative"] * expected_cross)
+                close(measured_cross, expected_cross, allowed, "compressor timing samples")
+                transitions[transition] = {"measured_samples": measured_cross, "reference_samples": expected_cross,
+                                           "error_samples": measured_cross - expected_cross, "allowed_samples": allowed,
+                                           "target_gain_db": target_gain, "input_interval": [start, end]}
+            metrics[name] = {"sample_rate_hz": rate, "parameters": params, "frames": len(source),
+                             "max_curve_error_db": errors[worst_sample], "max_curve_error_sample": worst_sample,
+                             "transitions": transitions}
         write_json(folder / "metrics.json", metrics)
         return metrics
 
@@ -320,6 +335,62 @@ class Runner:
         close(20 * math.log10(info["peak"] / max(map(abs, reference))), 0, .1, "peak meter dB")
         return info
 
+    def meter_accuracy(self, folder):
+        # Exercise partial final inspect reads and unequal stereo energy.
+        # The selection fixture has louder samples just outside both ends.
+        floor = 10 ** (-79.99 / 20)
+        rows = []
+
+        def record(case, field, actual, expected, rate, channels, start, end):
+            if not math.isfinite(expected) or expected <= 10 ** (-80 / 20):
+                raise AssertionError(f"{case}/{field}: fixture must be above -80 dBFS")
+            if not math.isfinite(actual) or actual <= 0:
+                raise AssertionError(f"{case}/{field}: invalid meter value {actual!r}")
+            error = 20 * math.log10(actual / expected)
+            rows.append({"case": case, "field": field, "sample_rate_hz": rate, "channels": channels,
+                         "interval": [start, end], "reference_dbfs": 20 * math.log10(expected),
+                         "actual": actual, "reference": expected, "error_db": error})
+
+        for name, rate, samples in (
+            ("mono-floor", 8000, [[floor, -floor] * 512 + [floor]]),
+            ("stereo-asymmetric", 192000, [[.75, -.125] * 1025 + [-.875],
+                                           [.0625, 0.] * 1025 + [.25]]),
+        ):
+            path = folder / f"{name}-input.wav"
+            write_float_wav(path, samples, rate)
+            decoded = flatten(read_wav(path)[1])
+            frames, channels = len(samples[0]), len(samples)
+            info = self.command("inspect", "--source", path)
+            if (info["frames"], info["channels"], info["sample_rate_hz"]) != (frames, channels, rate):
+                raise AssertionError("meter fixture decode dimensions mismatch")
+            record(name, "rms", info["rms"], rms(decoded), rate, channels, 0, frames)
+            record(name, "peak", info["peak"], max(map(abs, decoded)), rate, channels, 0, frames)
+
+        start, end, delay, rate = 1019, 2052, 32, 48000
+        dry = [[.25] * 2060, [-.5] * 2060]
+        wet = [[.625] * (2060 + delay), [-.75] * (2060 + delay)]
+        dry[0][start:end] = [-1.38 * floor] * (end - start)
+        dry[1][start:end] = [.34 * floor] * (end - start)
+        wet[0][start + delay:end + delay] = [.21 * floor] * (end - start)
+        wet[1][start + delay:end + delay] = [-1.42 * floor] * (end - start)
+        dry_path, wet_path = folder / "selected-dry-input.wav", folder / "selected-wet-input.wav"
+        write_float_wav(dry_path, dry, rate)
+        write_float_wav(wet_path, wet, rate)
+        result = self.command("compare", "--dry", dry_path, "--wet", wet_path,
+                              "--start", start, "--end", end, "--latency-samples", delay)
+        if not result["valid"] or result["gain"] != 1:
+            raise AssertionError("selected raw meter fixture was rejected or gained")
+        dry_values = flatten([c[start:end] for c in read_wav(dry_path)[1]])
+        wet_values = flatten([c[start + delay:end + delay] for c in read_wav(wet_path)[1]])
+        record("selected-dry", "rms", result["dryRms"], rms(dry_values), rate, 2, start, end)
+        record("selected-wet", "rms", result["wetRms"], rms(wet_values), rate, 2, start + delay, end + delay)
+        record("selected-wet", "peak", result["peak"], max(map(abs, wet_values)), rate, 2, start + delay, end + delay)
+
+        write_json(folder / "metrics.json", rows)
+        for row in rows:
+            close(row["error_db"], 0, .1, f'{row["case"]}/{row["field"]} dB')
+        return {"readings": rows}
+
     def compare(self, folder, silence=False):
         dry = fixture("silence" if silence else "noise")
         wet = [[v * .5 for v in channel] for channel in dry]
@@ -352,11 +423,12 @@ class Runner:
             write_json(folder/f"aligned-{delay}.json",result)
             if not result["valid"]:
                 raise AssertionError("eligible declared-delay comparison rejected")
-            close(result["residualRms"],0,GATES["identity_residual_rms"],"declared-delay null")
+            close(result["residualRms"], 0, 0, "declared-delay exact null")
             if delay:
                 wrong = self.command("compare","--dry",folder/"input.wav","--wet",path,"--start",100,"--end",8000,"--latency-samples",delay-1)
-                if wrong["residualRms"] < .01:
+                if not wrong["valid"] or not math.isfinite(wrong["residualRms"]) or wrong["residualRms"] < .01:
                     raise AssertionError("one-sample misalignment was hidden")
+                write_json(folder / f"wrong-delay-{delay}.json", wrong)
             metrics[str(delay)] = result
         return metrics
 
@@ -425,6 +497,7 @@ class Runner:
         if suite == "contracts":
             self.case("IO-DECODE-001", ["IO-DECODE", "ANA-METER"], ["TS-001", "TS-008"], self.inspect)
             self.case("IO-DECODE-ONE-FRAME", ["IO-DECODE", "ANA-METER"], ["TS-001", "TS-008"], lambda f: self.inspect(f, 1))
+            self.case("IO-METER-ACCURACY-001", ["ANA-METER"], ["TS-008"], self.meter_accuracy)
             for kind in ("corrupt", "truncated", "huge", "nonfinite"):
                 self.case("IO-MALFORMED-" + kind, ["IO-MALFORMED"], ["TS-001"], lambda f, k=kind: self.malformed(f, k))
             for name, data in (("version", {"schema_version": 99, "parameters": {}}),
