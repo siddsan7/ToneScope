@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("listening", ROOT / "scripts/blind-listening.py")
 listening = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(listening)
+from listening_conditions import diagnostics
 
 
 class ListeningTests(unittest.TestCase):
@@ -23,7 +24,8 @@ class ListeningTests(unittest.TestCase):
             str(i): {"player": "P3", "recording": str(i // 2)} for i in range(4)
         }
         self.trials = listening.assign(self.examples, random.Random(7))
-        self.key = {"schema": 1, "showcase_sha256": "fixture", "examples": self.examples,
+        self.key = {"schema": 1, "condition": listening.HARSHNESS_CONDITION,
+                    "showcase_sha256": "fixture", "examples": self.examples,
                     "assignments": {"one": self.trials, "two": self.trials}}
 
     def test_assignment_reaches_all_orders_and_balanced_side_patterns(self):
@@ -41,6 +43,7 @@ class ListeningTests(unittest.TestCase):
     def test_pending_is_unscored_with_coverage(self):
         report = listening.grade(self.key, [])
         self.assertEqual(report["status"], "pending_human_votes")
+        self.assertEqual(report["condition"], listening.HARSHNESS_CONDITION)
         self.assertIsNone(report["target_met"])
         self.assertIsNone(report["rate"])
         self.assertIsNone(report["listener_95_interval"])
@@ -97,7 +100,7 @@ class ListeningTests(unittest.TestCase):
             report["evidence"].append({"path": "NOTICE.txt", "sha256": listening.sha256(folder / "NOTICE.txt")})
             report_path = folder / "report.json"
             report_path.write_text(json.dumps(report))
-            _, audit = listening.verify_showcase(folder)
+            _, _, _, audit = listening.verify_showcase(folder)
             self.assertEqual([item["wet_minus_dry_rms_db"] for item in audit.values()], [0] * 4)
             path = folder / "di-1-compressor-dry.wav"
             self.write_pcm(path, 3100)
@@ -110,6 +113,46 @@ class ListeningTests(unittest.TestCase):
             self.write_pcm(path, 32767)
             with self.assertRaisesRegex(ValueError, "headroom"):
                 listening.audio_stats(path)
+
+    def test_corrected_study_requires_frozen_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            report = {"status": "pass", "corpus_manifest_sha256": listening.sha256(listening.MANIFEST),
+                      "condition": listening.HARSHNESS_CONDITION,
+                      "condition_source_sha256": listening.sha256(ROOT / "evals/listening_conditions.py"),
+                      "examples": [], "evidence": []}
+            for index, record in enumerate(listening.load(listening.MANIFEST)["records"], 1):
+                for variant, start in listening.HARSHNESS_WINDOWS:
+                    name = f"di-{index}-{variant}"
+                    report["examples"].append({"name": name, "member": record["member"],
+                                               "source_seconds": [start, start + 8],
+                                               "start_parameters": listening.START_SETTINGS,
+                                               "edit_parameters": listening.EDIT_SETTINGS})
+                    for arm in ("start", "edit"):
+                        path = folder / f"{name}-{arm}.wav"
+                        self.write_pcm(path, 3000)
+                        report["evidence"].append({"path": path.name, "sha256": listening.sha256(path)})
+            (folder / "NOTICE.txt").write_text("Credit\nSource\nLicense\n")
+            report["evidence"].append({"path": "NOTICE.txt", "sha256": listening.sha256(folder / "NOTICE.txt")})
+            report_path = folder / "report.json"
+            report_path.write_text(json.dumps(report))
+            condition, arms, _, audit = listening.verify_showcase(folder)
+            self.assertEqual((condition, arms), (listening.HARSHNESS_CONDITION, ("start", "edit")))
+            self.assertTrue(all(a["edit_minus_start_rms_db"] == 0 for a in audit.values()))
+            report["examples"][0]["edit_parameters"] = {**listening.EDIT_SETTINGS, "toneHz": 5000}
+            report_path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "frozen tone settings mismatch"):
+                listening.verify_showcase(folder)
+
+    def test_diagnostics_distinguish_band_attenuation_from_attack_contrast(self):
+        rate = 48000
+        start = [[(0.1 if i < 4800 else 1.0) * math.sin(2 * math.pi * 3000 * i / rate)
+                  for i in range(rate // 4)]]
+        edit = [[sample * 0.5 for sample in start[0]]]
+        report = diagnostics(start, start, edit, rate)
+        self.assertAlmostEqual(report["sampled_2_to_5khz_edit_minus_start_db"], -6.020599913, places=8)
+        self.assertAlmostEqual(report["median_first_15ms_edit_minus_start_db"], -6.020599913, places=8)
+        self.assertAlmostEqual(report["median_attack_to_sustain_edit_minus_start_db"], 0)
 
     @staticmethod
     def write_pcm(path, sample):

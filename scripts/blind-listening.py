@@ -15,6 +15,7 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "evals"))
+from listening_conditions import EDIT_SETTINGS, HARSHNESS_CONDITION, HARSHNESS_WINDOWS, START_SETTINGS
 from oracles import sha256
 from public_corpus import MANIFEST
 
@@ -52,10 +53,21 @@ def verify_showcase(folder):
         raise ValueError("expected a passing showcase for the pinned corpus")
     evidence = {item["path"]: item["sha256"] for item in report["evidence"]}
     records = {item["member"]: item for item in load(MANIFEST)["records"]}
+    condition = report.get("condition", "original-showcase")
+    if condition == HARSHNESS_CONDITION:
+        arms = ("start", "edit")
+        windows = HARSHNESS_WINDOWS
+        if report.get("condition_source_sha256") != sha256(ROOT / "evals/listening_conditions.py"):
+            raise ValueError("expected the frozen harshness condition source")
+    elif condition == "original-showcase":
+        arms = ("dry", "wet")
+        windows = (("compressor", 0), ("drive", 8))
+    else:
+        raise ValueError("unknown listening condition")
     expected = {
         f"di-{index}-{variant}": (member, [start, start + 8])
         for index, member in enumerate(records, 1)
-        for variant, start in (("compressor", 0), ("drive", 8))
+        for variant, start in windows
     }
     examples = report["examples"]
     if len(examples) != len(expected) or {e["name"] for e in examples} != expected.keys():
@@ -67,24 +79,28 @@ def verify_showcase(folder):
         record = records[member]
         if example["member"] != member or example["source_seconds"] != span:
             raise ValueError(f"{name}: unexpected recording or span")
+        if condition == HARSHNESS_CONDITION and (example.get("start_parameters") != START_SETTINGS
+                                                 or example.get("edit_parameters") != EDIT_SETTINGS):
+            raise ValueError(f"{name}: frozen tone settings mismatch")
         stats = []
-        for arm in ("dry", "wet"):
+        for arm in arms:
             path = folder / f"{name}-{arm}.wav"
             if evidence.get(path.name) != sha256(path):
                 raise ValueError(f"{path.name}: showcase hash mismatch")
             stats.append(audio_stats(path))
-        (dry_shape, dry_rms, dry_peak), (wet_shape, wet_rms, wet_peak) = stats
+        (start_shape, start_rms, start_peak), (edit_shape, edit_rms, edit_peak) = stats
         rate = record["sample_rate_hz"]
-        gap = 20 * math.log10(wet_rms / dry_rms)
-        if dry_shape != (record["channels"], rate, 8 * rate) or wet_shape != dry_shape:
+        gap = 20 * math.log10(edit_rms / start_rms)
+        if start_shape != (record["channels"], rate, 8 * rate) or edit_shape != start_shape:
             raise ValueError(f"{name}: unexpected PCM shape")
         if abs(gap) > MAX_RMS_GAP_DB:
             raise ValueError(f"{name}: RMS gap {gap:.4f} dB exceeds {MAX_RMS_GAP_DB} dB")
+        gap_field = "edit_minus_start_rms_db" if condition == HARSHNESS_CONDITION else "wet_minus_dry_rms_db"
         audit[name] = {"player": record["player_group"], "recording": record["performance_group"],
-                       "wet_minus_dry_rms_db": gap, "peak_pcm16": max(dry_peak, wet_peak)}
+                       gap_field: gap, "peak_pcm16": max(start_peak, edit_peak)}
     if evidence.get("NOTICE.txt") != sha256(folder / "NOTICE.txt"):
         raise ValueError("showcase notice hash mismatch")
-    return evidence, audit
+    return condition, arms, evidence, audit
 
 
 def assign(names, rng):
@@ -94,9 +110,10 @@ def assign(names, rng):
 
 
 def prepare(showcase, output, listeners):
-    evidence, audit = verify_showcase(showcase)
+    condition, arms, evidence, audit = verify_showcase(showcase)
+    baseline_arm, candidate_arm = arms
     output.mkdir(parents=True, exist_ok=False)
-    key = {"schema": 1, "showcase_sha256": sha256(showcase / "report.json"),
+    key = {"schema": 1, "condition": condition, "showcase_sha256": sha256(showcase / "report.json"),
            "examples": audit, "assignments": {}}
     rng = random.SystemRandom()
     template = Path(__file__).with_name("blind-listening.html").read_text(encoding="utf-8")
@@ -112,7 +129,7 @@ def prepare(showcase, output, listeners):
         key["assignments"][listener] = trials
         for index, trial in enumerate(trials, 1):
             for side in ("A", "B"):
-                arm = "wet" if side == trial["wet"] else "dry"
+                arm = candidate_arm if side == trial["wet"] else baseline_arm
                 src = f'{trial["example"]}-{arm}.wav'
                 dst = folder / f"{index}-{side}.wav"
                 shutil.copyfile(showcase / src, dst)
@@ -126,7 +143,9 @@ def prepare(showcase, output, listeners):
 
 def grade(key, ballots):
     assignments, examples = key["assignments"], key["examples"]
-    if key["schema"] != 1 or len(examples) != 4 or not assignments:
+    condition = key.get("condition", "original-showcase")
+    if (key["schema"] != 1 or len(examples) != 4 or not assignments
+            or condition not in {"original-showcase", HARSHNESS_CONDITION}):
         raise ValueError("invalid study key")
     balance = {name: Counter() for name in examples}
     for trials in assignments.values():
@@ -177,6 +196,7 @@ def grade(key, ballots):
         coverage[group] = {label: {"judgments": 0, "wins": 0, **tally}
                            for label, tally in grouped.items()}
     return {"status": "scored" if seen else "pending_human_votes",
+            "condition": condition,
             "showcase_sha256": key["showcase_sha256"],
             "prepared_listeners": len(assignments), "listeners": len(seen),
             "judgments": count, "wins": wins, "rate": rate, "target": TARGET,

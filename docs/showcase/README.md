@@ -30,4 +30,4 @@ The plots reuse existing independent checks:
 
 `NOTICE.txt` contains Guitar-TECHS attribution, source and CC BY 4.0 links, and explicit transformation notes. Keep it with the audio. See [the corpus protocol](../evaluation/public-corpus.md).
 
-The labeled page is for demonstrations. Use the [blind listening protocol](blind-listening.md) for human ballots. Generating the showcase alone leaves human listening, accessibility and hardware qualification pending. [walkthrough.md](walkthrough.md) is a recording script for the next review step.
+The labeled page is for demonstrations. Use the [blind listening protocol](blind-listening.md) to render and blind the frozen tone-cut edit. Generating the showcase alone leaves human listening, accessibility and hardware qualification pending. [walkthrough.md](walkthrough.md) is a recording script for the next review step.
