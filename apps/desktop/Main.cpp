@@ -494,7 +494,11 @@ private:
     bool recoveryDirty=false,captureFinalizing=false;juce::int64 recoveryDue=0;
     std::atomic<double> deviceRate{48000};std::atomic<double> sourceStep{1};
 
-    std::atomic<int> deviceBlock{0};juce::String metricSummary;uint64_t revision=0,renderedRevision=0;int64_t renderDue=0;bool busy=false;
+    std::atomic<int> deviceBlock{0};juce::String comparisonMetricLabel;uint64_t revision=0,renderedRevision=0;int64_t renderDue=0;bool busy=false;
+    void setComparisonMetricLabel(const juce::String& label){
+        comparisonMetricLabel=label;
+        metrics.setText(label,juce::dontSendNotification);
+    }
 
     static_assert(std::atomic<int64_t>::is_always_lock_free && std::atomic<float>::is_always_lock_free && std::atomic<double>::is_always_lock_free);
 
@@ -701,7 +705,8 @@ private:
             for(const auto& channel:result->raw->samples)for(float sample:channel)if(std::abs(sample)>16)++result->ingressClamps;
             if(hashSource(file,cancel)!=digest)throw std::runtime_error("Source changed during inspection");
             juce::MessageManager::callAsync([safe,token,result,first,last,end,measuredEnd]{if(!safe||safe->revision!=token)return;safe->detach();safe->source=result->raw;safe->rendered=result;safe->renderedRevision=token;safe->inspectionOffset=first;safe->inspectionEnd=end+result->latency;safe->sourceStep=safe->sourceSampleRate()/safe->deviceRate.load();safe->selectionStart=first;safe->selectionEnd=juce::jmin<std::int64_t>(last,safe->sourceFrameCount()-result->latency);safe->position=static_cast<double>(first);safe->scope.data=result;safe->scope.displayedFirst=static_cast<double>(first)/safe->sourceFrameCount();safe->scope.displayedLast=static_cast<double>(end+result->latency)/safe->sourceFrameCount();safe->scope.fullFrames=safe->sourceFrameCount();safe->busy=false;safe->inspectionProgress.reset();safe->updateMicroscope();safe->attach();
-                const auto rate=safe->sourceSampleRate();safe->selectionFrom.setText(juce::String(first/rate,3),false);safe->selectionTo.setText(juce::String(last/rate,3),false);safe->metrics.setText((result->comparison.valid?"Measured interval ":"Comparison unavailable (silence or insufficient data); interval ")+juce::String(first/rate,3)+" - "+juce::String(measuredEnd/rate,3)+" s | RMS match "+juce::String(result->comparison.valid?20*std::log10(result->comparison.gain):0,2)+" dB | full source "+juce::String(safe->sourceFrameCount()/rate,2)+" s | exact history from frame zero",juce::dontSendNotification);
+                const auto rate=safe->sourceSampleRate();safe->selectionFrom.setText(juce::String(first/rate,3),false);safe->selectionTo.setText(juce::String(last/rate,3),false);
+                safe->setComparisonMetricLabel(result->comparison.valid?"Measured interval "+juce::String(first/rate,3)+" - "+juce::String(measuredEnd/rate,3)+" s | RMS match "+juce::String(20*std::log10(result->comparison.gain),2)+" dB | full source "+juce::String(safe->sourceFrameCount()/rate,2)+" s | exact history from frame zero":"Comparison unavailable: passage is silent or invalid.");
                 safe->setStatus("Ready | streamed source; waveform window covers "+juce::String(first/rate,3)+" - "+juce::String(end/rate,3)+" s only (10 s / 1,048,576 frame cache bound). RMS metrics, playback and export use the full selected timeline.");safe->scope.repaint();});
         }catch(const tonescope::desktop::CancelledFileOperation&){}catch(const std::exception& e){auto message=juce::String(e.what());juce::MessageManager::callAsync([safe,token,message]{if(safe&&safe->revision==token){safe->busy=false;safe->inspectionProgress.reset();safe->setStatus("Streamed inspection failed: "+message);}});}},true),true);
     }
@@ -749,7 +754,7 @@ private:
 
             juce::MessageManager::callAsync([safe,token,result,a,b]{if(!safe||safe->revision!=token)return;safe->detach();safe->rendered=result;safe->renderedRevision=token;safe->sourceStep=result->dry->sampleRate/safe->deviceRate;safe->selectionStart=a;safe->selectionEnd=juce::jmin<int64_t>(b,result->dry->frames()-result->latency);safe->position=a;safe->scope.data=result;safe->busy=false;safe->updateMicroscope();safe->attach();safe->selectionFrom.setText(juce::String(a/result->dry->sampleRate,3),false);safe->selectionTo.setText(juce::String(b/result->dry->sampleRate,3),false);
 
-                const auto& c=result->comparison;safe->metrics.setText(c.valid?"Selected RMS | dry "+juce::String(20*std::log10(juce::jmax(1e-12,c.dryRms)),1)+" dBFS | wet "+juce::String(20*std::log10(juce::jmax(1e-12,c.wetRms)),1)+" dBFS | frozen match "+juce::String(20*std::log10(c.gain),2)+" dB"+(c.gainCapped?" (capped)":"")+" | delay "+juce::String(result->latency)+" samples (tail excluded) | ingress clamps "+juce::String((juce::int64)result->ingressClamps):"Comparison unavailable: passage is silent or invalid.",juce::dontSendNotification);
+                const auto& c=result->comparison;safe->setComparisonMetricLabel(c.valid?"Selected RMS | dry "+juce::String(20*std::log10(juce::jmax(1e-12,c.dryRms)),1)+" dBFS | wet "+juce::String(20*std::log10(juce::jmax(1e-12,c.wetRms)),1)+" dBFS | frozen match "+juce::String(20*std::log10(c.gain),2)+" dB"+(c.gainCapped?" (capped)":"")+" | delay "+juce::String(result->latency)+" samples (tail excluded) | ingress clamps "+juce::String((juce::int64)result->ingressClamps):"Comparison unavailable: passage is silent or invalid.");
 
                 safe->setStatus("Ready | "+juce::String(result->dry->sampleRate,0)+" Hz source | "+juce::String(result->dry->frames()/result->dry->sampleRate,2)+" s | Residual = wet - dry; it is not isolated distortion.");safe->scope.repaint();});
 
