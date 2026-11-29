@@ -53,15 +53,16 @@ async function clickText(text,role='button'){
 await call('Runtime.enable');
 await waitForEmbeddedFrontend(evaluate);
 const first=await settled();
-if(first.callbackProfile){
-  if(first.callbackProfile.enabled||first.callbackProfile.count!==0)throw Error('Callback probe must start disabled and empty');
-  const enabled=await invoke('profile.enable',{value:true});
-  if(!enabled.callbackProfile.enabled||enabled.callbackProfile.count!==0)throw Error('Hardware-free probe enable fabricated callbacks');
-  const reset=await invoke('profile.reset');
-  if(reset.callbackProfile.count!==0)throw Error('Callback probe reset failed');
-  const disabled=await invoke('profile.enable',{value:false});
-  if(disabled.callbackProfile.enabled)throw Error('Callback probe disable failed');
+function checkEmptyCallbackProfile(state, enabled){
+  const profile=state.callbackProfile;
+  if(profile?.enabled!==enabled||profile.count!==0||
+     profile.scope_at_or_above_half_period!==0||profile.scope_p999_below_half_period!==null)
+    throw Error('Hardware-free callback profile must report zero observations and an unavailable p99.9 decision');
 }
+checkEmptyCallbackProfile(first,false);
+checkEmptyCallbackProfile(await invoke('profile.enable',{value:true}),true);
+checkEmptyCallbackProfile(await invoke('profile.reset'),true);
+checkEmptyCallbackProfile(await invoke('profile.enable',{value:false}),false);
 if(!first.dryPeaks.length||!first.wetSpectrum.length)throw Error('Measured traces are absent');
 if(first.gainReductionHistory.length>512||first.gainReductionHistory.length!==first.gainReductionSamples.length)throw Error('Unbounded or unpaired GR observations');
 const output=state=>state.controls.find(control=>control.key==='outputDb').value;

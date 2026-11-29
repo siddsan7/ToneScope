@@ -3,7 +3,7 @@
 `CallbackProbe` is disabled by default. Its disabled RAII path reads one proven
 lock-free boolean and never reads a clock or the device sample rate. When enabled,
 it records a steady-clock scope in the native audio callback. On this MSVC build
-that clock uses QPC. Storage is fixed (272 bytes in the checked Windows x64 build),
+that clock uses QPC. Storage is fixed,
 with 24 histogram bins and lock-free counters. Recording allocates no memory and
 performs no locking, filesystem access, logging or UI work.
 
@@ -25,6 +25,15 @@ cannot certify that other callbacks met their complete deadlines.
 A p99.9 descriptive estimate is still exported below 1000 samples, alongside
 `insufficientQualificationSampleCount=true`; reaching 1000 samples does not
 establish any device qualification.
+
+The report also counts scopes at or above half of their own nominal buffer
+period in `scope_at_or_above_half_period`. Equality counts against the strict
+50% limit. This resolves the threshold directly when a histogram bin spans it.
+With N observations, nearest-rank p99.9 is below half the period when at most
+floor(N / 1000) observations reach the limit. The report exports that
+comparison as `scope_p999_below_half_period`. It is null for inconsistent
+or saturated snapshots, unknown periods, or fewer than 1000 observations.
+The comparison covers the observed scope and all callbacks since reset.
 
 Histogram bounds are inclusive upper bounds: [0,250 ns], then successive powers
 of two, with the final open-ended bucket above 1.048576 seconds. Exported p50/p95/
