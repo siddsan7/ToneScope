@@ -90,10 +90,12 @@ export default function App() {
   const [model, setModel] = useState<Snapshot | null>(null),
     [error, setError] = useState(""),
     [panel, setPanel] = useState("chain"),
-    [analysis, setAnalysis] = useState("spectrum"),
+    [selectedAnalysis, setAnalysis] = useState("spectrum"),
+    [comparator, setComparator] = useState(false),
     [prompt, setPrompt] = useState(""),
     [dragSelection, setDragSelection] = useState<number[] | null>(null),
     [textScale, setTextScale] = useState(100);
+  const analysis = comparator ? "spectrum" : selectedAnalysis;
   useEffect(() => {
     document.documentElement.style.fontSize = `${13 * textScale / 100}px`;
     document.documentElement.dataset.largeText = String(textScale > 100);
@@ -237,7 +239,7 @@ export default function App() {
           <main>
             <div className="source-title">
               <div>
-                <p className="eyebrow">AUDIO MICROSCOPE</p>
+                <p className="eyebrow">{comparator ? "CONTROLS + SPECTRUM" : "AUDIO MICROSCOPE"}</p>
                 <h2>{model?.source || "Find the detail in your sound."}</h2>
                 <p className="secondary">
                   {duration
@@ -256,8 +258,10 @@ export default function App() {
                 <Button variant="outline" size="sm" onClick={() => send("notice.dismiss")}>Dismiss</Button>
               </div>
             )}
-            {model?.assistant?.auditioning && <p className="preview-scope" role="status">Comparing the selected passage: {model.assistant.auditionSource === "baseline" ? "current processed settings" : "verified suggestion"}. Outside the selection, traces retain the current settings. Use the assistant’s comparison controls or dismiss the preview.</p>}
-            <section className="scope-card" aria-label="Audio comparison">
+            {!comparator && model?.assistant?.auditioning && <p className="preview-scope" role="status">Comparing the selected passage: {model.assistant.auditionSource === "baseline" ? "current processed settings" : "verified suggestion"}. Outside the selection, traces retain the current settings. Use the assistant’s comparison controls or dismiss the preview.</p>}
+            {comparator && (!!model?.band || model?.assistant?.auditioning) && <p className="preview-scope" role="status">Return to Microscope to restore full-range audition and dismiss any assistant preview before using this view.</p>}
+            <section className="scope-card" aria-label={comparator ? "Playback and spectrum" : "Audio comparison"}>
+              {!comparator && <>
               <div className="scope-heading">
                 <div>
                   <Waves size={17} />
@@ -378,6 +382,7 @@ export default function App() {
                   <span key={v}>{time(windowTime(v))}</span>
                 ))}
               </div>
+              </>}
               <div className="seek-row">
                 <Slider
                   aria-label="Playback position"
@@ -431,11 +436,11 @@ export default function App() {
                   </h3>
                   <span className="scope-note">
                     {analysis === "spectrum"
-                      ? "Selected passage · stereo energy"
+                      ? "Selection start · stereo energy"
                       : analysis === "reduction" ? "Actual DSP state · positive dB reduction" : "Measured window · 10 ms detector"}
                   </span>
                 </div>
-                <select
+                {!comparator && <select
                   aria-label="Analysis view"
                   value={analysis}
                   onChange={(e) => setAnalysis(e.target.value)}
@@ -443,7 +448,7 @@ export default function App() {
                   <option value="spectrum">Spectrum / dBFS</option>
                   <option value="dynamics">Dynamics / dBFS</option>
                   <option value="reduction">Gain reduction / dB</option>
-                </select>
+                </select>}
               </div>
               <div className="spectrum">
                 <div className="spectrum-scale">
@@ -455,10 +460,10 @@ export default function App() {
                   viewBox="0 0 1000 180"
                   preserveAspectRatio="none"
                   role="img"
-                  aria-label={analysis === "reduction" ? "Measured compressor gain reduction" : analysis === "dynamics" ? "Dry and processed RMS envelopes" : "Dry and processed frequency spectrum"}
+                  aria-label={comparator ? "Processed frequency spectrum" : analysis === "reduction" ? "Measured compressor gain reduction" : analysis === "dynamics" ? "Dry and processed RMS envelopes" : "Dry and processed frequency spectrum"}
                 >
                   <path d="M0 0H1000M0 90H1000M0 179H1000" className="zero" />
-                  {analysis !== "reduction" && <path
+                  {!comparator && analysis !== "reduction" && <path
                     d={spectrumPath(
                       (analysis === "spectrum"
                         ? model?.drySpectrum
@@ -491,7 +496,7 @@ export default function App() {
                 ))}
               </div>
             </section>
-            <PassageCompare model={model} send={send} />
+            {!comparator && <PassageCompare model={model} send={send} />}
             <div className="comparison-row">
               <div>
                 <p className="eyebrow">LISTEN TO</p>
@@ -503,16 +508,11 @@ export default function App() {
                     send("mode", { value: Number(e.target.value) })
                   }
                 >
-                  {[
-                    "Dry",
-                    "Processed",
-                    "Raw residual",
-                    "RMS-matched residual",
-                  ].map((x, i) => (
-                    <option key={x} value={i + 1}>
-                      {x}
-                    </option>
-                  ))}
+                  <option value={1}>Dry</option>
+                  <option value={2}>Processed</option>
+                  {!comparator && <option value={3}>Raw residual</option>}
+                  {!comparator && <option value={4}>RMS-matched residual</option>}
+                  {comparator && (model?.mode ?? 2) > 2 && <option value={model?.mode} disabled>Residual active — choose Dry or Processed</option>}
                 </select>
               </div>
               <label className="inline match">
@@ -548,6 +548,7 @@ export default function App() {
                 ))}
               </div>
             </div>
+            {!comparator && <>
             <div className="audition-band">
               <span>FREQUENCY AUDITION</span>
               <select
@@ -576,19 +577,20 @@ export default function App() {
               </p>
             </div>
             <SelectionSummary model={model} transportError={!!error} />
+            </>}
           </main>
           <aside>
-            <Tabs value={panel} onValueChange={setPanel}>
+            <Tabs value={comparator ? "chain" : panel} onValueChange={setPanel}>
               <TabsList className="panel-tabs">
                 <TabsTrigger value="chain">
                   <SlidersHorizontal size={15} />
                   Signal chain
                 </TabsTrigger>
-                <TabsTrigger value="assistant">Assistant</TabsTrigger>
+                {!comparator && <TabsTrigger value="assistant">Assistant</TabsTrigger>}
               </TabsList>
               <TabsContent value="chain">
                 <div className="chain-heading">
-                  <h2>Shape. Compare. Hear.</h2>
+                  <h2>{comparator ? "Effects controls" : "Shape. Compare. Hear."}</h2>
                   <p>Enable a stage to explore its effect.</p>
                 </div>
                 <select
@@ -710,7 +712,7 @@ export default function App() {
                   )}
                 </div>
               </TabsContent>
-              <TabsContent value="assistant">
+              {!comparator && <TabsContent value="assistant">
                 <div className="assistant">
                   <AudioLines size={28} />
                   <h2>Make a measured change.</h2>
@@ -831,11 +833,17 @@ export default function App() {
                     </>
                   )}
                 </div>
-              </TabsContent>
+              </TabsContent>}
             </Tabs>
           </aside>
         </div>
         <footer>
+          <label className="text-scale">Workspace view
+            <select aria-label="Workspace view" value={comparator ? "comparator" : "microscope"} onChange={e => setComparator(e.target.value === "comparator")}>
+              <option value="microscope">Microscope</option>
+              <option value="comparator">Controls + spectrum</option>
+            </select>
+          </label>
           <label className="text-scale">Text size
             <select aria-label="Interface text size" value={textScale} onChange={e => setTextScale(Number(e.target.value))}>
               {[100,125,150,200].map(value => <option key={value} value={value}>{value}%</option>)}
