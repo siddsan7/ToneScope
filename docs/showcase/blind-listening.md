@@ -30,7 +30,7 @@ LUFS was chosen over RMS because a high-cut removes energy that RMS counts equal
 
 ## Analysis and sample size
 
-Listeners are the independent units. Each listener's win fraction per arm is the mean over their 12 judgments for that arm, and judgments within a listener are allowed to correlate. The bound is a one-sided 95% lower confidence bound on the mean listener win fraction. It uses Hall's (1992) skewness-corrected t statistic, inverted in closed form (`evals/listening_power.py`). The plain t bound was rejected: simulation shows it over-claims (6–10% false claims at a nominal 5%) because win fractions bunch near 1. Hoeffding's bound is also reported. It is valid without assumptions but would need 150 listeners.
+Listeners are the independent units. Each listener's win fraction per arm is the mean over their 12 judgments for that arm, and judgments within a listener are allowed to correlate. The bound is a one-sided 95% lower confidence bound on the mean listener win fraction. It uses Hall's (1992) skewness-corrected t statistic, inverted in closed form (`evals/listening_power.py`). The plain t bound was rejected: simulation shows it over-claims (5.7–9.6% false claims at a nominal 5%) because win fractions bunch near 1. Hoeffding's bound is also reported. It is valid without assumptions but would need 150 listeners.
 
 `python evals/listening_power.py` simulates listener and excerpt random effects on the logit scale. It solves for the stated true win rate exactly and records power and false-claim rate.
 
