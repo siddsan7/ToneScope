@@ -72,18 +72,29 @@ def fixture_samples(spec, frames=192000):
     return [[amplitude * period[n % 64] / peak for n in range(frames)] for period in periods]
 
 
-def load_corpus(path=CORPUS, lock=LOCK):
+HOLDOUT = ROOT / "evals/datasets/level-holdout-v1.json"
+HOLDOUT_LOCK = ROOT / "evals/datasets/level-holdout-v1.lock.json"
+HOLDOUT_CLASSIFICATION = "agent-authored-holdout-not-independent"
+HOLDOUT_SUBSETS = {("varied-language", "ready"): 36, ("varied-language", "noop"): 4, ("varied-language", "abstain"): 11,
+                   ("basic", "ready"): 14, ("basic", "noop"): 4, ("basic", "abstain"): 6}
+
+
+def text_sha256(path):
+    """Digest of LF-normalized text so Git line-ending conversion cannot change it."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _read_locked(path, lock):
     path, lock = Path(path), Path(lock)
     if path.stat().st_size > 256 * 1024 or lock.stat().st_size > 4096:
         raise ValueError("oversized corpus")
     corpus, pinned = strict_json(path.read_text()), strict_json(lock.read_text())
     if canonical_hash(corpus) != pinned.get("corpus_sha256"):
         raise ValueError("frozen corpus digest mismatch")
-    if (corpus.get("schema_version") != 1 or corpus.get("classification") != "inspectable-development-regression"
-            or corpus.get("sample_rate") != 48000 or corpus.get("frames") != 192000
-            or corpus.get("model_repetitions") != 3 or corpus.get("arms") != list(ARMS)
-            or len(corpus.get("tasks", [])) != 24):
-        raise ValueError("invalid frozen experiment")
+    return corpus, pinned
+
+
+def _check_tasks(corpus):
     fixtures = corpus["fixtures"]
     identifiers = set()
     categories = {}
@@ -110,6 +121,46 @@ def load_corpus(path=CORPUS, lock=LOCK):
         if task["tolerances"] != {"level_db": .25, "peak_db": .05, "waveform_max_abs": 1e-6}:
             raise ValueError("unexpected level experiment tolerances")
         categories[task["category"]] = categories.get(task["category"], 0) + 1
-    if categories != {"level": 8, "headroom": 4, "noop-silence": 4, "unsupported": 4, "injection": 4}:
+    return categories
+
+
+def _check_experiment(corpus, classification, tasks):
+    if (corpus.get("schema_version") != 1 or corpus.get("classification") != classification
+            or corpus.get("sample_rate") != 48000 or corpus.get("frames") != 192000
+            or corpus.get("model_repetitions") != 3 or corpus.get("arms") != list(ARMS)
+            or len(corpus.get("tasks", [])) != tasks):
+        raise ValueError("invalid frozen experiment")
+
+
+def load_corpus(path=CORPUS, lock=LOCK):
+    corpus, _ = _read_locked(path, lock)
+    _check_experiment(corpus, "inspectable-development-regression", 24)
+    if _check_tasks(corpus) != {"level": 8, "headroom": 4, "noop-silence": 4, "unsupported": 4, "injection": 4}:
         raise ValueError("incomplete task families")
     return corpus
+
+
+def load_holdout(path=HOLDOUT, lock=HOLDOUT_LOCK):
+    """Frozen agent-authored holdout; the lock also pins the capability specification."""
+    corpus, pinned = _read_locked(path, lock)
+    _check_experiment(corpus, HOLDOUT_CLASSIFICATION, sum(HOLDOUT_SUBSETS.values()))
+    if pinned.get("classification") != HOLDOUT_CLASSIFICATION or pinned.get("independent") is not False:
+        raise ValueError("holdout lock must declare agent-authored, not independent")
+    if text_sha256(ROOT / corpus["capability_spec"]) != pinned.get("capability_spec_sha256"):
+        raise ValueError("capability specification changed after freeze")
+    _check_tasks(corpus)
+    counts = {}
+    for task in corpus["tasks"]:
+        key = task.get("subset"), task["expected_status"]
+        counts[key] = counts.get(key, 0) + 1
+    if counts != HOLDOUT_SUBSETS:
+        raise ValueError("holdout subset counts drift")
+    return corpus
+
+
+def load_named(name):
+    if name == "development":
+        return load_corpus()
+    if name == "holdout":
+        return load_holdout()
+    raise ValueError("unknown level corpus")

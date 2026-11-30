@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "corpus_sha256": "3b71cd99d1b92ab51bba100ee10a74010d6c37e2940facc87cd6d2377dfae365",
+  "capability_spec_sha256": "49417213fc10ad335f772823b22dacdde2393ee95667b9055b9f8a7815670686",
+  "classification": "agent-authored-holdout-not-independent",
+  "independent": false,
+  "frozen_before_rules_run": true,
+  "review_rule": "Frozen before any rules or model run. Never edit; supersede with a new version. A human-authored holdout (docs/evaluation/level-holdout.md) replaces this one for any qualification claim."
+}
