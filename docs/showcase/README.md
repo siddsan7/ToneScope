@@ -30,4 +30,4 @@ The plots reuse existing independent checks:
 
 `NOTICE.txt` contains Guitar-TECHS attribution, source and CC BY 4.0 links, and explicit transformation notes. Keep it with the audio. See [the corpus protocol](../evaluation/public-corpus.md).
 
-No listening study, accessibility study, hardware test, paid model call, or narrated video follows from generating this page. [walkthrough.md](walkthrough.md) is a recording script for the next review step.
+The labeled page is for demonstrations. The [blind listening protocol](blind-listening.md) is a separate, loudness-matched study across four players; its sample size and evidence are in [listening-evidence.md](listening-evidence.md). Generating the showcase alone leaves human listening, accessibility and hardware qualification pending. [walkthrough.md](walkthrough.md) is a recording script for the next review step.

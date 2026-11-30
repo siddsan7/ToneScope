@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "stimulus_set": "harshness-stimuli-v1",
+  "classification": "PUBLIC LISTENING STIMULI; NOT AN UNSEEN HOLDOUT",
+  "selection": "Frozen before any listening. Guitar-TECHS: the two smallest direct-input WAVs by uncompressed bytes then path in each of P3_music (the existing showcase pair), P1_scales and P2_scales; Guitar-TECHS publishes musical excerpts only for P3. Five guitar dataset: the three electric guitars (Epiphone, Ibanez, Telecaster, alphabetical) assigned round-robin to the six songs in alphabetical order, DI recordings only, so each guitar plays two songs and each song appears once. One excerpt per recording, seconds 4-12; every window was checked to be within 4.5 dB of its recording's RMS.",
+  "excerpt_seconds": 8,
+  "maximum_uncompressed_bytes": 1073741824,
+  "corpora": {
+    "guitar-techs": {
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://zenodo.org/records/14963133",
+      "attribution": "Pedroza, Hegel, et al. Guitar-TECHS: An Electric Guitar Dataset Covering Techniques, Musical Excerpts, Chords and Scales Using a Diverse Array of Hardware. ICASSP 2025, IEEE. DOI 10.1109/ICASSP49660.2025.10887996. CC BY 4.0.",
+      "notes": "Direct input. Three professional players (P1, P2, P3) with different guitars, rooms and interfaces.",
+      "downloads": {
+        "P3_music.zip": {
+          "bytes": 129505089,
+          "md5": "071ba80aecf00f4a31fbd167b3f22198",
+          "sha256": "033489e22600751fb5a1633e7d856b901c6782e0486fa02135e830780d9dbfe2",
+          "url": "https://zenodo.org/api/records/14963133/files/P3_music.zip/content"
+        },
+        "P1_scales.zip": {
+          "bytes": 453349723,
+          "md5": "9c0b98e8fb42a522df727ea8bf545e4f",
+          "sha256": "79d7e9d148820867a9095697c9521e40a4b11c198384edfce1951de7219b3509",
+          "url": "https://zenodo.org/api/records/14963133/files/P1_scales.zip/content"
+        },
+        "P2_scales.zip": {
+          "bytes": 471254783,
+          "md5": "96664853872f51e5f8aa4447313b7cf5",
+          "sha256": "d5efc7134764bd8124a712fd301d020d143a6e589eb8e1f2e0ddcbf94524ff17",
+          "url": "https://zenodo.org/api/records/14963133/files/P2_scales.zip/content"
+        }
+      }
+    },
+    "five-guitar": {
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://zenodo.org/records/4988354",
+      "attribution": "Vergés Franch, Eduard. Five guitar dataset. Zenodo, 2021. DOI 10.5281/zenodo.4988354. CC BY 4.0.",
+      "notes": "One performer. Electric-guitar 'DI' files come from the DI output of a DV Mark Little Jazz amplifier, so they may carry its preamp coloration.",
+      "downloads": {
+        "five-guitar/Century_Epiphone_130_DI.wav": {
+          "bytes": 7203814,
+          "md5": "78f6a00f37e44006e1adede5b581556c",
+          "sha256": "4354c43e68355dc031cb6ab0a101c413f53d4a60607d68cfff0d50a9dd950f21",
+          "url": "https://zenodo.org/api/records/4988354/files/Century_Epiphone_130_DI.wav/content"
+        },
+        "five-guitar/Hole_Ibanez_102_DI.wav": {
+          "bytes": 7523408,
+          "md5": "c8fed33732be2bbe08c6c8d55b29d636",
+          "sha256": "07564d28a2980c4fdd29a3ef7859e5ced4de143fa550031ecf4a759935fc61dd",
+          "url": "https://zenodo.org/api/records/4988354/files/Hole_Ibanez_102_DI.wav/content"
+        },
+        "five-guitar/Lily_Telecaster_108_DI.wav": {
+          "bytes": 8290878,
+          "md5": "91075919b2bf3456cdb1d345aebd55e5",
+          "sha256": "29f5a700b1f221c518eaa8f57e4fdfdf1e794619d526f8900d7371c0420ce3ef",
+          "url": "https://zenodo.org/api/records/4988354/files/Lily_Telecaster_108_DI.wav/content"
+        },
+        "five-guitar/Mountain_Epiphone_104_DI.wav": {
+          "bytes": 8589656,
+          "md5": "b80068f41b748b04262604be8e9c1b3d",
+          "sha256": "c3e73c601816d913f2e9e17371dcd3bcf5405ce986e95044c70065779584d992",
+          "url": "https://zenodo.org/api/records/4988354/files/Mountain_Epiphone_104_DI.wav/content"
+        },
+        "five-guitar/Train_Ibanez_112_DI.wav": {
+          "bytes": 7795504,
+          "md5": "00d605fcca578dc2dba6ff6708e35c4d",
+          "sha256": "a22c992516a3d3e6a585b8dd92bfeca622ce6fa92f029220538892277ed2adda",
+          "url": "https://zenodo.org/api/records/4988354/files/Train_Ibanez_112_DI.wav/content"
+        },
+        "five-guitar/Where_Telecaster_100_DI.wav": {
+          "bytes": 9895768,
+          "md5": "a171b70adf7e7a96af4b381b517bd07a",
+          "sha256": "08dfa4141edd6fbeafa520f1085dc661af39232df25f87c5547de1086b094391",
+          "url": "https://zenodo.org/api/records/4988354/files/Where_Telecaster_100_DI.wav/content"
+        }
+      }
+    }
+  },
+  "excerpts": [
+    {
+      "id": "gt-p3-music-11",
+      "download": "P3_music.zip",
+      "member": "P3_music/audio/directinput/directinput_11.wav",
+      "bytes": 6084690,
+      "sha256": "0842bfb4e73142205123d6d362ff8f007e277ce022a4e40dd70b824ecb7543d8",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "frames": 1014000,
+      "player": "guitar-techs/P3",
+      "recording": "guitar-techs/P3/music_11",
+      "instrument": "Guitar-TECHS P3 guitar",
+      "start_seconds": 4
+    },
+    {
+      "id": "gt-p3-music-08",
+      "download": "P3_music.zip",
+      "member": "P3_music/audio/directinput/directinput_08.wav",
+      "bytes": 7872690,
+      "sha256": "f58cd8dcd68eeec7c9e58839e7161671ba3af9963957e35f1f04a1f2644d3ff3",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "frames": 1312000,
+      "player": "guitar-techs/P3",
+      "recording": "guitar-techs/P3/music_08",
+      "instrument": "Guitar-TECHS P3 guitar",
+      "start_seconds": 4
+    },
+    {
+      "id": "gt-p1-scales-a",
+      "download": "P1_scales.zip",
+      "member": "P1_scales/audio/directinput/directinput_A.wav",
+      "bytes": 23163468,
+      "sha256": "1d33f99eae917f16fb4146dd16f578a74c79201e636f0a9f3e673b9caa984b2d",
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "frames": 7680000,
+      "player": "guitar-techs/P1",
+      "recording": "guitar-techs/P1/scales_A",
+      "instrument": "Guitar-TECHS P1 guitar",
+      "start_seconds": 4
+    },
+    {
+      "id": "gt-p1-scales-ab",
+      "download": "P1_scales.zip",
+      "member": "P1_scales/audio/directinput/directinput_Ab.wav",
+      "bytes": 23163468,
+      "sha256": "036ce88874baf4d86bb088d3d1df05d886e5dc7fe5ddf5a053ed98101d9d81f7",
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "frames": 7680000,
+      "player": "guitar-techs/P1",
+      "recording": "guitar-techs/P1/scales_Ab",
+      "instrument": "Guitar-TECHS P1 guitar",
+      "start_seconds": 4
+    },
+    {
+      "id": "gt-p2-scales-eb",
+      "download": "P2_scales.zip",
+      "member": "P2_scales/audio/directinput/directinput_Eb.wav",
+      "bytes": 40608690,
+      "sha256": "7190a97ea6a8d21349783c3c2af0f89aa71210b4ea009560da42a74a0f8647f4",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "frames": 6768000,
+      "player": "guitar-techs/P2",
+      "recording": "guitar-techs/P2/scales_Eb",
+      "instrument": "Guitar-TECHS P2 guitar",
+      "start_seconds": 4
+    },
+    {
+      "id": "gt-p2-scales-a",
+      "download": "P2_scales.zip",
+      "member": "P2_scales/audio/directinput/directinput_A.wav",
+      "bytes": 46080690,
+      "sha256": "08fc8e62eec2255568d66bf632595781f73a9a056a3868e66482896bf6ede0dc",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "frames": 7680000,
+      "player": "guitar-techs/P2",
+      "recording": "guitar-techs/P2/scales_A",
+      "instrument": "Guitar-TECHS P2 guitar",
+      "start_seconds": 4
+    },
+    {
+      "id": "fg-century-epiphone",
+      "download": "five-guitar/Century_Epiphone_130_DI.wav",
+      "member": null,
+      "bytes": 7203814,
+      "sha256": "4354c43e68355dc031cb6ab0a101c413f53d4a60607d68cfff0d50a9dd950f21",
+      "sample_rate_hz": 44100,
+      "channels": 1,
+      "frames": 3601868,
+      "player": "five-guitar/performer",
+      "recording": "five-guitar/Century_Epiphone",
+      "instrument": "Epiphone Joe Pass Emperor-II PRO5",
+      "start_seconds": 4
+    },
+    {
+      "id": "fg-hole-ibanez",
+      "download": "five-guitar/Hole_Ibanez_102_DI.wav",
+      "member": null,
+      "bytes": 7523408,
+      "sha256": "07564d28a2980c4fdd29a3ef7859e5ced4de143fa550031ecf4a759935fc61dd",
+      "sample_rate_hz": 44100,
+      "channels": 1,
+      "frames": 3761665,
+      "player": "five-guitar/performer",
+      "recording": "five-guitar/Hole_Ibanez",
+      "instrument": "Ibanez ART 120 (EMG)",
+      "start_seconds": 4
+    },
+    {
+      "id": "fg-lily-telecaster",
+      "download": "five-guitar/Lily_Telecaster_108_DI.wav",
+      "member": null,
+      "bytes": 8290878,
+      "sha256": "29f5a700b1f221c518eaa8f57e4fdfdf1e794619d526f8900d7371c0420ce3ef",
+      "sample_rate_hz": 44100,
+      "channels": 1,
+      "frames": 4145400,
+      "player": "five-guitar/performer",
+      "recording": "five-guitar/Lily_Telecaster",
+      "instrument": "Fender Player Telecaster",
+      "start_seconds": 4
+    },
+    {
+      "id": "fg-mountain-epiphone",
+      "download": "five-guitar/Mountain_Epiphone_104_DI.wav",
+      "member": null,
+      "bytes": 8589656,
+      "sha256": "c3e73c601816d913f2e9e17371dcd3bcf5405ce986e95044c70065779584d992",
+      "sample_rate_hz": 44100,
+      "channels": 1,
+      "frames": 4294789,
+      "player": "five-guitar/performer",
+      "recording": "five-guitar/Mountain_Epiphone",
+      "instrument": "Epiphone Joe Pass Emperor-II PRO5",
+      "start_seconds": 4
+    },
+    {
+      "id": "fg-train-ibanez",
+      "download": "five-guitar/Train_Ibanez_112_DI.wav",
+      "member": null,
+      "bytes": 7795504,
+      "sha256": "a22c992516a3d3e6a585b8dd92bfeca622ce6fa92f029220538892277ed2adda",
+      "sample_rate_hz": 44100,
+      "channels": 1,
+      "frames": 3897713,
+      "player": "five-guitar/performer",
+      "recording": "five-guitar/Train_Ibanez",
+      "instrument": "Ibanez ART 120 (EMG)",
+      "start_seconds": 4
+    },
+    {
+      "id": "fg-where-telecaster",
+      "download": "five-guitar/Where_Telecaster_100_DI.wav",
+      "member": null,
+      "bytes": 9895768,
+      "sha256": "08dfa4141edd6fbeafa520f1085dc661af39232df25f87c5547de1086b094391",
+      "sample_rate_hz": 44100,
+      "channels": 1,
+      "frames": 4947845,
+      "player": "five-guitar/performer",
+      "recording": "five-guitar/Where_Telecaster",
+      "instrument": "Fender Player Telecaster",
+      "start_seconds": 4
+    }
+  ]
+}
