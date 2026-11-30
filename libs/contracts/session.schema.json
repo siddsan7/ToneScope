@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:tonescope:session:1",
+  "$id": "urn:tonescope:session:2",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -9,7 +9,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
     "source": {
       "type": "string",
@@ -69,15 +69,15 @@
         },
         "attackMs": {
           "type": "number",
-          "minimum": 0.1,
+          "minimum": 7.5,
           "maximum": 100,
-          "default": 10
+          "default": 18
         },
         "releaseMs": {
           "type": "number",
-          "minimum": 10,
+          "minimum": 25,
           "maximum": 2000,
-          "default": 150
+          "default": 160
         },
         "kneeDb": {
           "type": "number",

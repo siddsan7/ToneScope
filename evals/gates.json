@@ -17,6 +17,7 @@
     "contracts": [
       "IO-DECODE-001",
       "IO-DECODE-ONE-FRAME",
+      "IO-METER-ACCURACY-001",
       "IO-MALFORMED-corrupt",
       "IO-MALFORMED-truncated",
       "IO-MALFORMED-huge",
@@ -24,7 +25,8 @@
       "STATE-REJECT-version",
       "STATE-REJECT-unknown",
       "STATE-REJECT-ratio",
-      "STATE-PARAMETER-BOUNDARIES"
+      "STATE-PARAMETER-BOUNDARIES",
+      "STATE-MIGRATE-LEGACY-TIMING"
     ],
     "dsp": [
       "CMP-UNITY-silence",
@@ -36,6 +38,8 @@
       "DSP-COMP-STATIC-001",
       "DSP-EQ-TRANSFER-001",
       "DSP-COMP-TIMING-001",
+      "DSP-COMP-AGREEMENT-001",
+      "DSP-COMP-THD-001",
       "DSP-DOMAIN-CHANNEL-001",
       "DSP-XOVER-COMPLEX-001",
       "DSP-ALIAS-CONVERGENCE-001"
@@ -87,5 +91,19 @@
     93,
     557,
     1100
-  ]
+  ],
+  "compressor_thd_baseline_percent": {
+    "default": {
+      "82": 0.029482,
+      "100": 0.019822,
+      "1000": 0.000208
+    },
+    "fastest": {
+      "82": 0.551487,
+      "100": 0.382913,
+      "1000": 0.004171
+    },
+    "source": "5e139a3 build: 10 ms RMS detector, default 10/150 ms, fastest 0.1/10 ms; evals/run.py thd_n_percent"
+  },
+  "compressor_thd_max_increase_db": 0.5
 }

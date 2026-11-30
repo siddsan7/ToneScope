@@ -35,18 +35,18 @@
     },
     {
       "id": "attackMs",
-      "minimum": 0.1,
+      "minimum": 7.5,
       "maximum": 100,
-      "default": 10,
+      "default": 18,
       "unit": "ms",
       "smoothing_ms": 15,
       "sample_rate_constraint": null
     },
     {
       "id": "releaseMs",
-      "minimum": 10,
+      "minimum": 25,
       "maximum": 2000,
-      "default": 150,
+      "default": 160,
       "unit": "ms",
       "smoothing_ms": 15,
       "sample_rate_constraint": null

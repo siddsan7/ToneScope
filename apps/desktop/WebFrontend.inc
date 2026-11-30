@@ -10,8 +10,19 @@
         put("latency",rendered?rendered->latency:0);put("oversampling",oversampling);put("multiband",multiband);put("band",auditionBand);put("version",1);put("revision",(juce::int64)revision);put("renderedRevision",(juce::int64)renderedRevision);
         put("source",sourceFile!=juce::File{}?sourceFile.getFileName():(source?"Synthetic pluck study":""));
         put("duration",source?sourceFrameCount()/sourceSampleRate():0);put("sampleRate",sourceSampleRate());put("channels",source?(int)source->samples.size():0);
-        put("status",status.getText());put("metrics",metrics.getText());put("playing",playing.load());put("monitoring",monitoring.load());put("recording",recording.load());put("looping",looping.load());put("matching",match.getToggleState());put("busy",busy);put("ready",rendered&&renderedRevision==revision&&!busy);put("mode",mode.getSelectedId());put("order",order.getSelectedId());
-        put("canUndo",history.canUndo());put("canRedo",history.canRedo());put("captureFinalizing",captureFinalizing);put("dryReference","ingress-clamped and smoothed input trim; recorded dry source precedes trim");
+        const bool live=monitoring.load(),capturing=recording.load(),preview=assistantPreviewActive();
+        const bool renderCurrent=rendered&&renderedRevision==revision&&!busy;
+        const bool summaryCurrent=source&&renderCurrent&&!live&&!capturing&&!preview;
+        const bool summaryAvailable=summaryCurrent&&rendered->comparison.valid;
+        juce::String measurement;
+        if(live){
+            const auto label=metrics.getText();
+            measurement=label.startsWith("LIVE | ")?label:juce::String("Waiting for live measurements...");
+        }else if(summaryAvailable)measurement=comparisonMetricLabel;
+        else if(busy&&!capturing&&!preview)measurement="Updating comparison...";
+        else if(source||capturing||preview)measurement="Comparison measurements unavailable.";
+        put("status",status.getText());put("metrics",measurement);put("playing",playing.load());put("monitoring",live);put("recording",capturing);put("looping",looping.load());put("matching",match.getToggleState());put("busy",busy);put("ready",renderCurrent);put("mode",mode.getSelectedId());put("order",order.getSelectedId());
+        put("sessionNotice",sessionNotice);put("canUndo",history.canUndo());put("canRedo",history.canRedo());put("captureFinalizing",captureFinalizing);put("dryReference","ingress-clamped and smoothed input trim; recorded dry source precedes trim");
         put("sourceFrames",(juce::int64)sourceFrameCount());put("inspectionOffset",(juce::int64)inspectionOffset);put("inspectionEnd",(juce::int64)(streamedSource?inspectionEnd:sourceFrameCount()));put("streamedSource",streamedSource);put("streamPreparing",streamPlayRequested);
         put("position",rendered?position.load()/juce::jmax<int64_t>(1,sourceFrameCount()):0);
         // Read cached scalar evidence only. No analysis, speech, allocation or UI
@@ -20,10 +31,8 @@
         summary->setProperty("revision",(juce::int64)renderedRevision);
         summary->setProperty("selectionSamples",juce::Array<juce::var>{(juce::int64)selectionStart.load(),(juce::int64)selectionEnd.load()});
         summary->setProperty("band",auditionBand);
-        const bool summaryCurrent=source&&rendered&&renderedRevision==revision&&!busy&&!monitoring.load()&&!recording.load()&&!assistantPreviewActive();
-        const bool summaryAvailable=summaryCurrent&&rendered->comparison.valid;
         summary->setProperty("available",summaryAvailable);
-        summary->setProperty("reason",!source?"no_source":monitoring.load()||recording.load()?"live_audio":assistantPreviewActive()?"assistant_preview":!summaryCurrent?"not_current":!summaryAvailable?"measurement_unavailable":"");
+        summary->setProperty("reason",!source?"no_source":live||capturing?"live_audio":preview?"assistant_preview":!summaryCurrent?"not_current":!summaryAvailable?"measurement_unavailable":"");
         summary->setProperty("dryRms",summaryAvailable?juce::var(rendered->comparison.dryRms):juce::var{});
         summary->setProperty("wetRms",summaryAvailable?juce::var(rendered->comparison.wetRms):juce::var{});
         summary->setProperty("wetPeak",summaryAvailable&&rendered->comparison.gain>0?juce::var(rendered->comparison.peak/rendered->comparison.gain):juce::var{});
@@ -59,6 +68,7 @@
         else if(action=="profile.reset")resetCallbackProfile();
         else if(action=="profile.export")exportCallbackProfile();
         else if(action.startsWith("microscope."))microscopeCommand(action,input);
+        else if(action=="notice.dismiss")sessionNotice.clear();
         else if(action=="undo")undoParameters();else if(action=="redo")redoParameters();else if(action=="recover")restoreRecovery();
         else if(action=="assistant.ask"||action=="assistant.cancel"||action=="assistant.status"||action=="assistant.preview"||action=="assistant.audition"||action=="assistant.apply"||action=="assistant.dismiss"||action=="assistant.history.delete"){
             if(assistantCommand){auto payload=input.clone();payload.getDynamicObject()->removeProperty("version");payload.getDynamicObject()->removeProperty("action");assistantCommand(action,payload);}

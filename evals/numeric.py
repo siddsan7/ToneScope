@@ -1,11 +1,17 @@
 """Independent transfer-function and detector convention references.
 
 EQ uses bilinear transforms of analog transfer functions, rather than product
-biquad state/coefficient code. Compressor convention: 10 ms energy detector,
-then attack/release exponential averaging of desired gain reduction in dB.
+biquad state/coefficient code. compressor_reference is NOT independent: it
+re-implements the declared product recurrence (10 ms linked energy detector,
+then attack/release exponential averaging of desired reduction in dB, with the
+smoothing times read from the generated overall-response timing map) and is
+only used for the implementation-agreement check. Declared timing is checked
+separately with tone bursts in run.compressor_declared_timing.
 """
 import cmath
+import json
 import math
+from pathlib import Path
 from oracles import compressor_gain_db
 
 
@@ -34,14 +40,35 @@ def tone_transfer(input_samples, output_samples, frequency, rate):
     return sum(x*p for x,p in zip(output_samples,phase)) / original
 
 
-def compressor_reference(samples, rate, threshold=-18, ratio=4, knee=6, attack_ms=10, release_ms=150):
+def timing_knots(path=Path(__file__).resolve().parents[1] / "dsp/faust/compressor-timing.dsp"):
+    knots = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("// knots "):
+            _, _, name, values = line.split(" ", 3)
+            knots[name] = json.loads(values)
+    return knots["attackSmoothing"], knots["releaseSmoothing"]
+
+
+def smoothing_ms(overall, knots):
+    if overall >= knots[-1][0]:
+        return overall - (knots[-1][0] - knots[-1][1])
+    if overall < knots[0][0]:
+        return knots[0][1]
+    for (x0, y0), (x1, y1) in zip(knots, knots[1:]):
+        if overall < x1:
+            return y0 + (y1 - y0) / (x1 - x0) * (overall - x0)
+
+
+def compressor_reference(samples, rate, threshold=-18, ratio=4, knee=6, attack_ms=18, release_ms=160):
+    attack_knots, release_knots = timing_knots()
+    attack_tau, release_tau = smoothing_ms(attack_ms, attack_knots), smoothing_ms(release_ms, release_knots)
     energy, reduction = 0., 0.
     detector_decay = math.exp(-1/(.010*rate))
     output = []
     for sample in samples:
         energy = sample*sample + detector_decay*(energy-sample*sample)
         desired = -compressor_gain_db(10*math.log10(max(energy,1e-30)),threshold,ratio,knee)
-        duration = attack_ms if desired > reduction else release_ms
+        duration = attack_tau if desired > reduction else release_tau
         reduction = desired + math.exp(-1000/(duration*rate))*(reduction-desired)
         output.append(sample*10**(-reduction/20))
     return output

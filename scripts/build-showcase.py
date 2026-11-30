@@ -128,7 +128,7 @@ def build(args):
                     "source_seconds": [start, start + 8], "parameters": parameters, "render_manifest": manifest, **gains})
     runner = Runner(SimpleNamespace(output=str(out / "measurements"), cli=str(cli), suite="dsp"))
     measurements = {}
-    for name, method in (("curve", runner.compressor), ("timing", runner.compressor_timing), ("oversampling", runner.alias)):
+    for name, method in (("curve", runner.compressor), ("timing", runner.compressor_agreement), ("oversampling", runner.alias)):
         folder = out / "measurements" / name
         folder.mkdir()
         runner.active_folder = folder
@@ -144,7 +144,7 @@ def build(args):
     expected = compressor_reference(source, 48000)
     plot(out / "compressor-timing.svg", "Compressor: low / high / low DC at 48 kHz", [
         (label, [(i / 48000, 20 * math.log10(values[i] / source[i])) for i in range(0, len(source), 120)])
-        for label, values in (("Measured", wet), ("Independent reference", expected))], "Time (seconds)", "Gain (dB)")
+        for label, values in (("Measured", wet), ("Python model of the declared recurrence", expected))], "Time (seconds)", "Gain (dB)")
     subset = [v for v in measurements["oversampling"].values() if v["sample_rate_hz"] == 48000]
     plot(out / "oversampling.svg", "Drive: periodic waveform error at 48 kHz", [
         (f"{factor}x", [(v["frequency_hz"], 20 * math.log10(v["modes"][str(factor)]["rms_error"])) for v in subset])

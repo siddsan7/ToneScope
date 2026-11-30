@@ -938,6 +938,8 @@ button:active {
 .passage-table caption { text-align: start; margin-bottom: 10px; }
 .passage-table th, .passage-table td { text-align: start; padding: 10px; border-bottom: 1px solid var(--color-border); }
 .passage-table p { margin-top: 12px; }
+.session-notice { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 12px 16px; margin-bottom: 16px; border-left: 2px solid #dbb684; color: #e0c69f; background: #29251f; }
+.session-notice p { margin: 0; }
 .preview-scope { padding: 12px 16px; margin-bottom: 16px; border-left: 2px solid #dbb684; color: #e0c69f; background: #29251f; }
 .assistant-compare { margin: 16px 0; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; }
 .callback-diagnostics { padding: 12px 24px; border-top: 1px solid var(--color-border); color: var(--color-muted-foreground); font-size: .9rem; }

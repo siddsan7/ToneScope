@@ -66,6 +66,7 @@ export type Snapshot = {
   sampleRate: number;
   channels: number;
   status: string;
+  sessionNotice?: string;
   metrics: string;
   playing: boolean;
   monitoring: boolean;

@@ -26,7 +26,10 @@ detector, reduction, and linear-gain telemetry. Telemetry copies never drive
 the recurrence.
 
 The graph takes nine sample-rate signals: left, right, sample rate, threshold
-(dBFS), ratio, attack (ms), release (ms), knee (dB), and makeup (dB). The host
+(dBFS), ratio, attack and release smoothing times (ms), knee (dB), and makeup
+(dB). The host converts the user's attack/release (overall step response,
+including the detector) to smoothing times with the generated
+`compressor-timing.dsp` map. The host
 retains its existing 15 ms parameter smoothing and sends those smoothed values;
 there is no second smoothing layer. Keeping controls as signals preserves the
 current sample-wise automation behavior. Replacing them with block-rate UI

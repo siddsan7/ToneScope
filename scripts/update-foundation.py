@@ -12,8 +12,8 @@ def save(path, obj):
 
 ranges = {
     'inputDb':(-24,24,0,'dB'), 'thresholdDb':(-60,0,-18,'dBFS'),
-    'ratio':(1,20,4,'ratio'), 'attackMs':(.1,100,10,'ms'),
-    'releaseMs':(10,2000,150,'ms'), 'kneeDb':(0,24,6,'dB'),
+    'ratio':(1,20,4,'ratio'), 'attackMs':(7.5,100,18,'ms'),
+    'releaseMs':(25,2000,160,'ms'), 'kneeDb':(0,24,6,'dB'),
     'makeupDb':(-24,24,0,'dB'), 'lowDb':(-18,18,0,'dB'),
     'midDb':(-18,18,0,'dB'), 'highDb':(-18,18,0,'dB'),
     'midHz':(20,20000,1000,'Hz'), 'midQ':(.2,10,.707,'Q'),
@@ -27,9 +27,9 @@ properties.update({k:{'type':'boolean','default':False} for k in ('compressor','
 properties['oversampling']={'type':'integer','enum':[1,2,4],'default':1}
 properties['order']={'type':'array','minItems':3,'maxItems':3,'uniqueItems':True,'items':{'type':'integer','enum':[0,1,2]}}
 save('libs/contracts/session.schema.json', {
-    '$schema':'https://json-schema.org/draft/2020-12/schema', '$id':'urn:tonescope:session:1',
+    '$schema':'https://json-schema.org/draft/2020-12/schema', '$id':'urn:tonescope:session:2',
     'type':'object','additionalProperties':False,'required':['schema_version','parameters'],
-    'properties':{'schema_version':{'const':1},'source':{'type':'string','maxLength':32768},
+    'properties':{'schema_version':{'const':2},'source':{'type':'string','maxLength':32768},
                   'source_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'},
                   'ui':{'type':'object','additionalProperties':False,'properties':{
                       'selection_start':{'type':'number','minimum':0,'maximum':1},

@@ -20,14 +20,25 @@ int main(){
   Parameters actual;require(history.undo(actual)&&session::hashParameters(actual)==session::hashParameters(a),"Whole patch undo");require(history.redo(actual)&&session::hashParameters(actual)==session::hashParameters(b),"Whole patch redo");
   require(history.undo(actual),"Undo before new branch");Parameters c;c.inputDb=-3;history.commit(c);require(!history.canRedo(),"New patch invalidates redo");
   for(int i=0;i<200;++i){c.inputDb=float(i)/10;history.commit(c);}int count=0;while(history.undo(actual))++count;require(count==128,"History bound");
-  auto* object=new juce::DynamicObject();object->setProperty("schema_version",1);object->setProperty("parameters",session::parametersToVar(b));juce::var state(object);
-  auto serialized=juce::JSON::toString(state);require(juce::JSON::toString(session::migrateDocument(state))==serialized,"Schema1 identity migration");
+  auto* object=new juce::DynamicObject();object->setProperty("schema_version",session::currentSchemaVersion);object->setProperty("parameters",session::parametersToVar(b));juce::var state(object);
+  auto serialized=juce::JSON::toString(state);require(juce::JSON::toString(session::migrateDocument(state))==serialized,"Current schema identity migration");
+  {
+   // Legacy schema-1 0.1/10 ms migrates, and the next save writes the current schema.
+   session::SessionMigration migration;
+   auto legacy=session::migrateDocument(juce::JSON::parse(R"({"schema_version":1,"parameters":{"compressor":true,"attackMs":0.1,"releaseMs":10}})"),&migration);
+   auto migrated=session::loadParametersDocument(legacy);std::string error;
+   require(migration.clamped.size()==2&&migrated.attackMs==7.5f&&migrated.releaseMs==25.f&&validate(migrated,48000,error),"Legacy timing clamps to valid minimum");
+   auto* saved=new juce::DynamicObject();saved->setProperty("schema_version",session::currentSchemaVersion);saved->setProperty("parameters",session::parametersToVar(migrated));
+   auto migratedFile=folder.getChildFile("migrated.json");require(desktop::saveSessionAtomically(migratedFile,juce::JSON::toString(juce::var(saved))),"Migrated session saves atomically");
+   session::SessionMigration reload;auto readBack=session::loadParameters(migratedFile,&reload);
+   require(int(juce::JSON::parse(migratedFile)["schema_version"])==2&&!reload.migrated()&&session::hashParameters(readBack)==session::hashParameters(migrated),"Round-trip save writes schema 2 without another migration");
+  }
   auto sessionFile=folder.getChildFile("session.json");require(desktop::saveSessionAtomically(sessionFile,serialized),"Atomic valid session save");require(session::hashParameters(session::loadParameters(sessionFile))==session::hashParameters(b),"Session readback exact parameters");
   require(!desktop::saveSessionAtomically(sessionFile,"{\"schema_version\":99}"),"Unknown migration must reject");require(sessionFile.loadFileAsString()==serialized,"Failed replacement preserves prior complete state");
   auto report=folder.getChildFile("callback.json");const juce::String reportJson="{\"kind\":\"tonescope.callback.observations\",\"schema_version\":1,\"count\":0,\"p99_upper_ns\":null}";
   require(desktop::saveCallbackObservationsAtomically(report,reportJson),"Callback observations use own schema, not session validator");require(report.loadFileAsString()==reportJson,"Callback observation readback");
   require(!desktop::saveCallbackObservationsAtomically(report,serialized)&&!desktop::saveCallbackObservationsAtomically(report,"{bad"),"Reject invalid callback report");require(report.loadFileAsString()==reportJson,"Failed callback report preserves prior file");
-  for(auto bad:{"{\"schema_version\":0,\"parameters\":{}}","{\"schema_version\":2,\"parameters\":{}}","{\"schema_version\":1.0,\"parameters\":{}}","{}"})rejects([&]{session::loadParametersDocument(juce::JSON::parse(bad));});
+  for(auto bad:{"{\"schema_version\":0,\"parameters\":{}}","{\"schema_version\":3,\"parameters\":{}}","{\"schema_version\":1.0,\"parameters\":{}}","{}"})rejects([&]{session::loadParametersDocument(juce::JSON::parse(bad));});
   std::array<float,512> left{},right{};for(int i=0;i<512;++i){left[i]=float(.4*std::sin(i*.2));right[i]=-left[i];}const float* input[]{left.data(),right.data()};
   auto take=folder.getChildFile("take.wav");{
    desktop::CaptureWorker capture(take.getFullPathName().toStdString(),48000);for(int i=0;i<8;++i)require(capture.push(input,512),"Capture enqueue");capture.stop();require(capture.complete()&&capture.frames()==4096,"Complete capture drains queue before commit");

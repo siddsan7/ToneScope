@@ -209,7 +209,8 @@ inline tonescope::Parameters patchParameters(const Context& context,const juce::
   require(permitted,"Assistant parameter is not authorized by the native registry.");
   parameters.getDynamicObject()->setProperty(key,item["value"]);
  }
- auto document=object({{"schema_version",1},{"parameters",parameters}});
+ // Current schema: live assistant edits are never migrated or clamped.
+ auto document=object({{"schema_version",tonescope::session::currentSchemaVersion},{"parameters",parameters}});
  return tonescope::session::loadParametersDocument(document);
 }
 inline std::pair<double,double> measuredDb(const tonescope::AudioData& audio,int64_t first,int64_t last){

@@ -82,7 +82,10 @@ int main(int argc, char** argv) {
                 if(hashFile(source)!=sourceHash)throw std::runtime_error("Source changed during inspection");
                 print(object({{"frames",int64(info.frames)},{"channels",info.channels},{"sample_rate_hz",info.sampleRate},{"rms",count?std::sqrt(energy/count):0},{"peak",peak}}));
             } else {
-                auto p=args.contains("--session")?loadParameters(session::fileForIo(File::getCurrentWorkingDirectory().getChildFile(String::fromUTF8(args.at("--session").c_str())))):Parameters{};
+                session::SessionMigration migration;
+                auto p=args.contains("--session")?loadParameters(session::fileForIo(File::getCurrentWorkingDirectory().getChildFile(String::fromUTF8(args.at("--session").c_str()))),&migration):Parameters{};
+                // Stdout stays the JSON result; a legacy clamp is reported on stderr.
+                if(!migration.clamped.empty())std::cerr<<JSON::toString(object({{"notice",migration.notice()}}),true)<<std::endl;
                 if(args.contains("--session")) {
                     auto saved=JSON::parse(session::fileForIo(File::getCurrentWorkingDirectory().getChildFile(String::fromUTF8(args.at("--session").c_str()))));
                     if(auto digest=saved["source_sha256"]; !digest.isVoid() && digest.toString()!=sourceHash) throw std::runtime_error("Session source digest differs from supplied source");

@@ -251,9 +251,9 @@ public:
 
         addControl("Ratio",1,20,4," :1",&tonescope::Parameters::ratio);
 
-        addControl("Attack",0.1,100,10," ms",&tonescope::Parameters::attackMs);
+        addControl("Attack",7.5,100,18," ms",&tonescope::Parameters::attackMs);
 
-        addControl("Release",10,2000,150," ms",&tonescope::Parameters::releaseMs);
+        addControl("Release",25,2000,160," ms",&tonescope::Parameters::releaseMs);
 
         addControl("Knee",0,24,6," dB",&tonescope::Parameters::kneeDb);
 
@@ -375,6 +375,7 @@ public:
     }
 
     void loadStartupSource(const juce::File& file){if(!file.existsAsFile()){setStatus("Startup source must be an existing absolute WAV path.");return;}loadAudio(file);}
+    void loadStartupSession(const juce::File& file){if(!file.existsAsFile()){setStatus("Startup session must be an existing absolute JSON path.");return;}loadSessionFile(file);}
     void loadSyntheticDemo() {
 
         auto demo=std::make_shared<tonescope::AudioData>();demo->sampleRate=48000;demo->samples.assign(2,std::vector<float>(96000));
@@ -494,12 +495,18 @@ private:
     bool recoveryDirty=false,captureFinalizing=false;juce::int64 recoveryDue=0;
     std::atomic<double> deviceRate{48000};std::atomic<double> sourceStep{1};
 
-    std::atomic<int> deviceBlock{0};juce::String metricSummary;uint64_t revision=0,renderedRevision=0;int64_t renderDue=0;bool busy=false;
+    std::atomic<int> deviceBlock{0};juce::String comparisonMetricLabel;uint64_t revision=0,renderedRevision=0;int64_t renderDue=0;bool busy=false;
+    void setComparisonMetricLabel(const juce::String& label){
+        comparisonMetricLabel=label;
+        metrics.setText(label,juce::dontSendNotification);
+    }
 
     static_assert(std::atomic<int64_t>::is_always_lock_free && std::atomic<float>::is_always_lock_free && std::atomic<double>::is_always_lock_free);
 
     #include "WebFrontend.inc"
     void setStatus(const juce::String& s){status.setText(s,juce::dontSendNotification);}
+    // Non-blocking notice from loading a legacy session; cleared on dismiss or the next session load.
+    juce::String sessionNotice,pendingSessionNotice;
 
     void addControl(const juce::String& name,double a,double b,double v,const juce::String& unit,float tonescope::Parameters::*member) {
 
@@ -682,7 +689,7 @@ private:
             if(!streamed){*audio=tonescope::readWav(file.getFullPathName().toStdString());if(hashSource(file,operationCancel)!=digest)throw std::runtime_error("Source changed during import");}
             if(restoredState.isObject()){std::string error;if(!tonescope::validate(tonescope::session::loadParametersDocument(restoredState),info.sampleRate,error))throw std::runtime_error("Session/source rate mismatch: "+error);}
             juce::MessageManager::callAsync([safe,audio,file,token,digest,restoredState,info,streamed]{if(!safe||safe->revision!=token)return;safe->detach();safe->source=audio;safe->sourceFile=file;safe->sourceDigest=digest;safe->streamedSource=streamed;safe->streamingInfo=info;safe->inspectionOffset=0;safe->inspectionEnd=0;safe->scope.first=0;safe->scope.last=1;safe->scope.fullFrames=streamed?info.frames:0;safe->scope.displayedFirst=0;safe->scope.displayedLast=1;
-                if(restoredState.isObject()){safe->writeParameterControls(tonescope::session::loadParametersDocument(restoredState));safe->history.commit(safe->parameters());auto ui=restoredState["ui"];safe->auditionBand=ui.hasProperty("band")?(int)ui["band"]:0;safe->scope.first=ui.hasProperty("selection_start")?(double)ui["selection_start"]:0;safe->scope.last=ui.hasProperty("selection_end")?(double)ui["selection_end"]:1;auto selected=ui["audition"].toString();bool rms=(bool)ui["rms_match"];int modeId=selected=="dry"?1:selected=="residual"?(rms?4:3):2;safe->mode.setSelectedId(modeId,juce::dontSendNotification);safe->audition=modeId;safe->match.setToggleState(rms,juce::dontSendNotification);}
+                if(restoredState.isObject()){safe->sessionNotice=safe->pendingSessionNotice;safe->writeParameterControls(tonescope::session::loadParametersDocument(restoredState));safe->history.commit(safe->parameters());auto ui=restoredState["ui"];safe->auditionBand=ui.hasProperty("band")?(int)ui["band"]:0;safe->scope.first=ui.hasProperty("selection_start")?(double)ui["selection_start"]:0;safe->scope.last=ui.hasProperty("selection_end")?(double)ui["selection_end"]:1;auto selected=ui["audition"].toString();bool rms=(bool)ui["rms_match"];int modeId=selected=="dry"?1:selected=="residual"?(rms?4:3):2;safe->mode.setSelectedId(modeId,juce::dontSendNotification);safe->audition=modeId;safe->match.setToggleState(rms,juce::dontSendNotification);}
                 safe->attach();safe->markRecovery();safe->requestRender();});
         }catch(const std::exception& e){auto message=juce::String(e.what());juce::MessageManager::callAsync([safe,message,token]{if(safe&&safe->revision==token){safe->busy=false;safe->setStatus("Import failed: "+message);}});}},true),true);
     }
@@ -701,7 +708,8 @@ private:
             for(const auto& channel:result->raw->samples)for(float sample:channel)if(std::abs(sample)>16)++result->ingressClamps;
             if(hashSource(file,cancel)!=digest)throw std::runtime_error("Source changed during inspection");
             juce::MessageManager::callAsync([safe,token,result,first,last,end,measuredEnd]{if(!safe||safe->revision!=token)return;safe->detach();safe->source=result->raw;safe->rendered=result;safe->renderedRevision=token;safe->inspectionOffset=first;safe->inspectionEnd=end+result->latency;safe->sourceStep=safe->sourceSampleRate()/safe->deviceRate.load();safe->selectionStart=first;safe->selectionEnd=juce::jmin<std::int64_t>(last,safe->sourceFrameCount()-result->latency);safe->position=static_cast<double>(first);safe->scope.data=result;safe->scope.displayedFirst=static_cast<double>(first)/safe->sourceFrameCount();safe->scope.displayedLast=static_cast<double>(end+result->latency)/safe->sourceFrameCount();safe->scope.fullFrames=safe->sourceFrameCount();safe->busy=false;safe->inspectionProgress.reset();safe->updateMicroscope();safe->attach();
-                const auto rate=safe->sourceSampleRate();safe->selectionFrom.setText(juce::String(first/rate,3),false);safe->selectionTo.setText(juce::String(last/rate,3),false);safe->metrics.setText((result->comparison.valid?"Measured interval ":"Comparison unavailable (silence or insufficient data); interval ")+juce::String(first/rate,3)+" - "+juce::String(measuredEnd/rate,3)+" s | RMS match "+juce::String(result->comparison.valid?20*std::log10(result->comparison.gain):0,2)+" dB | full source "+juce::String(safe->sourceFrameCount()/rate,2)+" s | exact history from frame zero",juce::dontSendNotification);
+                const auto rate=safe->sourceSampleRate();safe->selectionFrom.setText(juce::String(first/rate,3),false);safe->selectionTo.setText(juce::String(last/rate,3),false);
+                safe->setComparisonMetricLabel(result->comparison.valid?"Measured interval "+juce::String(first/rate,3)+" - "+juce::String(measuredEnd/rate,3)+" s | RMS match "+juce::String(20*std::log10(result->comparison.gain),2)+" dB | full source "+juce::String(safe->sourceFrameCount()/rate,2)+" s | exact history from frame zero":"Comparison unavailable: passage is silent or invalid.");
                 safe->setStatus("Ready | streamed source; waveform window covers "+juce::String(first/rate,3)+" - "+juce::String(end/rate,3)+" s only (10 s / 1,048,576 frame cache bound). RMS metrics, playback and export use the full selected timeline.");safe->scope.repaint();});
         }catch(const tonescope::desktop::CancelledFileOperation&){}catch(const std::exception& e){auto message=juce::String(e.what());juce::MessageManager::callAsync([safe,token,message]{if(safe&&safe->revision==token){safe->busy=false;safe->inspectionProgress.reset();safe->setStatus("Streamed inspection failed: "+message);}});}},true),true);
     }
@@ -749,7 +757,7 @@ private:
 
             juce::MessageManager::callAsync([safe,token,result,a,b]{if(!safe||safe->revision!=token)return;safe->detach();safe->rendered=result;safe->renderedRevision=token;safe->sourceStep=result->dry->sampleRate/safe->deviceRate;safe->selectionStart=a;safe->selectionEnd=juce::jmin<int64_t>(b,result->dry->frames()-result->latency);safe->position=a;safe->scope.data=result;safe->busy=false;safe->updateMicroscope();safe->attach();safe->selectionFrom.setText(juce::String(a/result->dry->sampleRate,3),false);safe->selectionTo.setText(juce::String(b/result->dry->sampleRate,3),false);
 
-                const auto& c=result->comparison;safe->metrics.setText(c.valid?"Selected RMS | dry "+juce::String(20*std::log10(juce::jmax(1e-12,c.dryRms)),1)+" dBFS | wet "+juce::String(20*std::log10(juce::jmax(1e-12,c.wetRms)),1)+" dBFS | frozen match "+juce::String(20*std::log10(c.gain),2)+" dB"+(c.gainCapped?" (capped)":"")+" | delay "+juce::String(result->latency)+" samples (tail excluded) | ingress clamps "+juce::String((juce::int64)result->ingressClamps):"Comparison unavailable: passage is silent or invalid.",juce::dontSendNotification);
+                const auto& c=result->comparison;safe->setComparisonMetricLabel(c.valid?"Selected RMS | dry "+juce::String(20*std::log10(juce::jmax(1e-12,c.dryRms)),1)+" dBFS | wet "+juce::String(20*std::log10(juce::jmax(1e-12,c.wetRms)),1)+" dBFS | frozen match "+juce::String(20*std::log10(c.gain),2)+" dB"+(c.gainCapped?" (capped)":"")+" | delay "+juce::String(result->latency)+" samples (tail excluded) | ingress clamps "+juce::String((juce::int64)result->ingressClamps):"Comparison unavailable: passage is silent or invalid.");
 
                 safe->setStatus("Ready | "+juce::String(result->dry->sampleRate,0)+" Hz source | "+juce::String(result->dry->frames()/result->dry->sampleRate,2)+" s | Residual = wet - dry; it is not isolated distortion.");safe->scope.repaint();});
 
@@ -821,7 +829,7 @@ private:
     }
     juce::var session() const {
 
-        auto* root=new juce::DynamicObject();root->setProperty("schema_version",1);root->setProperty("source",sourceFile.getFullPathName());if(sourceDigest.isNotEmpty())root->setProperty("source_sha256",sourceDigest);
+        auto* root=new juce::DynamicObject();root->setProperty("schema_version",tonescope::session::currentSchemaVersion);root->setProperty("source",sourceFile.getFullPathName());if(sourceDigest.isNotEmpty())root->setProperty("source_sha256",sourceDigest);
 
         auto* values=new juce::DynamicObject();for(auto& c:controls)values->setProperty(c->key,c->slider.getValue());
 
@@ -852,9 +860,11 @@ private:
 
     void loadSessionFile(const juce::File& file){
         try{
-            auto p=tonescope::session::loadParameters(file);std::string error;
+            tonescope::session::SessionMigration migration;
+            auto state=tonescope::session::migrateDocument(tonescope::session::readSessionDocument(file),&migration);
+            auto p=tonescope::session::loadParametersDocument(state);std::string error;
             if(!tonescope::validate(p,48000,error))throw std::runtime_error(error);
-            auto state=tonescope::session::migrateDocument(juce::JSON::parse(file));
+            pendingSessionNotice=migration.notice();
             auto path=state["source"].toString();auto sourcePath=juce::File::isAbsolutePath(path)?juce::File(path):file.getParentDirectory().getChildFile(path);
             if(sourcePath.existsAsFile()){loadAudio(sourcePath,state["source_sha256"].toString(),state);return;}
             setStatus("Session source missing. Locate the original WAV; its saved SHA256 must match.");
@@ -974,7 +984,8 @@ public:
 
         if(args.contains("--demo"))static_cast<Main*>(window->getContentComponent())->loadSyntheticDemo();
 
-        if(auto sourceIndex=args.indexOf("--source");sourceIndex>=0){juce::File file;if(sourceIndex+1<args.size()&&juce::File::isAbsolutePath(args[sourceIndex+1].unquoted()))file=juce::File(args[sourceIndex+1].unquoted());static_cast<Main*>(window->getContentComponent())->loadStartupSource(file);}
+        if(auto sessionIndex=args.indexOf("--session");sessionIndex>=0){juce::File file;if(sessionIndex+1<args.size()&&juce::File::isAbsolutePath(args[sessionIndex+1].unquoted()))file=juce::File(args[sessionIndex+1].unquoted());static_cast<Main*>(window->getContentComponent())->loadStartupSession(file);}
+        else if(auto sourceIndex=args.indexOf("--source");sourceIndex>=0){juce::File file;if(sourceIndex+1<args.size()&&juce::File::isAbsolutePath(args[sourceIndex+1].unquoted()))file=juce::File(args[sourceIndex+1].unquoted());static_cast<Main*>(window->getContentComponent())->loadStartupSource(file);}
         auto index=args.indexOf("--screenshot");
 
         if(index>=0&&index+1<args.size()&&juce::File::isAbsolutePath(args[index+1].unquoted())){

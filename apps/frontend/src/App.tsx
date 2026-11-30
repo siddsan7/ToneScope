@@ -250,6 +250,12 @@ export default function App() {
                 LOCAL ENGINE
               </span>
             </div>
+            {model?.sessionNotice && (
+              <div className="session-notice" role="status">
+                <p>{model.sessionNotice}</p>
+                <Button variant="outline" size="sm" onClick={() => send("notice.dismiss")}>Dismiss</Button>
+              </div>
+            )}
             {model?.assistant?.auditioning && <p className="preview-scope" role="status">Comparing the selected passage: {model.assistant.auditionSource === "baseline" ? "current processed settings" : "verified suggestion"}. Outside the selection, traces retain the current settings. Use the assistant’s comparison controls or dismiss the preview.</p>}
             <section className="scope-card" aria-label="Audio comparison">
               <div className="scope-heading">

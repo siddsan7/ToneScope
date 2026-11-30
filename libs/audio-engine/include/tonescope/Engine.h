@@ -6,7 +6,7 @@
 
 namespace tonescope {
 struct Parameters {
-    float inputDb = 0, thresholdDb = -18, ratio = 4, attackMs = 10, releaseMs = 150, kneeDb = 6, makeupDb = 0;
+    float inputDb = 0, thresholdDb = -18, ratio = 4, attackMs = 18, releaseMs = 160, kneeDb = 6, makeupDb = 0;
     float lowDb = 0, midDb = 0, highDb = 0, midHz = 1000, midQ = 0.707f;
     float driveDb = 6, toneHz = 5000, outputDb = 0;
     bool compressor = false, equalizer = false, drive = false;
