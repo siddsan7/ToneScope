@@ -27,9 +27,9 @@ properties.update({k:{'type':'boolean','default':False} for k in ('compressor','
 properties['oversampling']={'type':'integer','enum':[1,2,4],'default':1}
 properties['order']={'type':'array','minItems':3,'maxItems':3,'uniqueItems':True,'items':{'type':'integer','enum':[0,1,2]}}
 save('libs/contracts/session.schema.json', {
-    '$schema':'https://json-schema.org/draft/2020-12/schema', '$id':'urn:tonescope:session:1',
+    '$schema':'https://json-schema.org/draft/2020-12/schema', '$id':'urn:tonescope:session:2',
     'type':'object','additionalProperties':False,'required':['schema_version','parameters'],
-    'properties':{'schema_version':{'const':1},'source':{'type':'string','maxLength':32768},
+    'properties':{'schema_version':{'const':2},'source':{'type':'string','maxLength':32768},
                   'source_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'},
                   'ui':{'type':'object','additionalProperties':False,'properties':{
                       'selection_start':{'type':'number','minimum':0,'maximum':1},

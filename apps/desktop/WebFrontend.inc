@@ -22,7 +22,7 @@
         else if(busy&&!capturing&&!preview)measurement="Updating comparison...";
         else if(source||capturing||preview)measurement="Comparison measurements unavailable.";
         put("status",status.getText());put("metrics",measurement);put("playing",playing.load());put("monitoring",live);put("recording",capturing);put("looping",looping.load());put("matching",match.getToggleState());put("busy",busy);put("ready",renderCurrent);put("mode",mode.getSelectedId());put("order",order.getSelectedId());
-        put("canUndo",history.canUndo());put("canRedo",history.canRedo());put("captureFinalizing",captureFinalizing);put("dryReference","ingress-clamped and smoothed input trim; recorded dry source precedes trim");
+        put("sessionNotice",sessionNotice);put("canUndo",history.canUndo());put("canRedo",history.canRedo());put("captureFinalizing",captureFinalizing);put("dryReference","ingress-clamped and smoothed input trim; recorded dry source precedes trim");
         put("sourceFrames",(juce::int64)sourceFrameCount());put("inspectionOffset",(juce::int64)inspectionOffset);put("inspectionEnd",(juce::int64)(streamedSource?inspectionEnd:sourceFrameCount()));put("streamedSource",streamedSource);put("streamPreparing",streamPlayRequested);
         put("position",rendered?position.load()/juce::jmax<int64_t>(1,sourceFrameCount()):0);
         // Read cached scalar evidence only. No analysis, speech, allocation or UI
@@ -68,6 +68,7 @@
         else if(action=="profile.reset")resetCallbackProfile();
         else if(action=="profile.export")exportCallbackProfile();
         else if(action.startsWith("microscope."))microscopeCommand(action,input);
+        else if(action=="notice.dismiss")sessionNotice.clear();
         else if(action=="undo")undoParameters();else if(action=="redo")redoParameters();else if(action=="recover")restoreRecovery();
         else if(action=="assistant.ask"||action=="assistant.cancel"||action=="assistant.status"||action=="assistant.preview"||action=="assistant.audition"||action=="assistant.apply"||action=="assistant.dismiss"||action=="assistant.history.delete"){
             if(assistantCommand){auto payload=input.clone();payload.getDynamicObject()->removeProperty("version");payload.getDynamicObject()->removeProperty("action");assistantCommand(action,payload);}

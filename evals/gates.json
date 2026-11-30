@@ -25,7 +25,8 @@
       "STATE-REJECT-version",
       "STATE-REJECT-unknown",
       "STATE-REJECT-ratio",
-      "STATE-PARAMETER-BOUNDARIES"
+      "STATE-PARAMETER-BOUNDARIES",
+      "STATE-MIGRATE-LEGACY-TIMING"
     ],
     "dsp": [
       "CMP-UNITY-silence",

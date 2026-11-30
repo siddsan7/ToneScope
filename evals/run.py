@@ -18,6 +18,7 @@ from oracles import (VERSION, compressor_gain_db, fixture, flatten, read_wav,
                      residual, rms, sha256, write_float_wav)
 
 ROOT = Path(__file__).resolve().parents[1]
+SESSION_SCHEMA = 2  # current session schema; 1 is migrated on load
 GATES = json.loads((ROOT / "evals/gates.json").read_text())
 
 
@@ -119,7 +120,7 @@ class Runner:
         source = folder / ("input.wav" if output == "output.wav" else Path(output).stem + "-input.wav")
         write_float_wav(source, samples, rate)
         session = folder / "session.json"
-        write_json(session, {"schema_version": 1, "parameters": parameters or {}})
+        write_json(session, {"schema_version": SESSION_SCHEMA, "parameters": parameters or {}})
         target = folder / output
         manifest = self.command("render", "--source", source, "--out", target,
                                 "--session", session, "--block-size", block, "--overwrite")
@@ -582,10 +583,55 @@ class Runner:
         for key,(lo,hi) in limits.items():
             for label,value,reject in (("minimum",lo,False),("maximum",hi,False),("below",lo-1,True),("above",hi+1,True),("coercion",str(lo),True)):
                 session = folder/f"{key}-{label}.json"
-                write_json(session,{"schema_version":1,"parameters":{key:value}})
+                write_json(session,{"schema_version":SESSION_SCHEMA,"parameters":{key:value}})
                 result = self.command("render","--source",folder/"input.wav","--out",folder/f"{key}-{label}.wav","--session",session,"--overwrite",reject=reject)
                 metrics[f"{key}/{label}"] = {"rejected":bool(result.get("rejected",False))}
         return metrics
+
+    def legacy_session_migration(self, folder):
+        # Schema-1 sessions predate overall-response attack/release. Loading
+        # one raises finite attackMs < 7.5 / releaseMs < 25 to the minimum,
+        # reports it on stderr and keeps everything else. Schema-2 (current)
+        # files stay strict, and malformed values are rejected either way.
+        write_float_wav(folder / "input.wav", fixture("noise", frames=4800))
+        base = {"compressor": True, "thresholdDb": -30, "ratio": 4}
+
+        def render(name, version, timing):
+            session = folder / f"{name}.json"
+            write_json(session, {"schema_version": version, "parameters": {**base, **timing}})
+            self.command("render", "--source", folder / "input.wav", "--out", folder / f"{name}.wav",
+                         "--session", session, "--overwrite")
+            stderr = json.loads((self.active_folder / f"command-{self.command_index:04d}.json").read_text())["stderr"]
+            return read_wav(folder / f"{name}.wav")[1], stderr.strip()
+
+        legacy, notice = render("legacy-fast", 1, {"attackMs": .1, "releaseMs": 10})
+        clamped, current_notice = render("current-minimum", SESSION_SCHEMA, {"attackMs": 7.5, "releaseMs": 25})
+        if legacy != clamped:
+            raise AssertionError("schema-1 0.1/10 ms did not render like 7.5/25 ms")
+        expected = ["attackMs 0.1 ms was raised to 7.5 ms", "releaseMs 10 ms was raised to 25 ms"]
+        if not notice or any(text not in json.loads(notice)["notice"] for text in expected) or current_notice:
+            raise AssertionError(f"migration notice missing or wrong: {notice!r} / {current_notice!r}")
+        kept, kept_notice = render("legacy-in-range", 1, {"attackMs": 10, "releaseMs": 150})
+        same, _ = render("current-in-range", SESSION_SCHEMA, {"attackMs": 10, "releaseMs": 150})
+        if kept != same or kept_notice:
+            raise AssertionError("in-range schema-1 timing changed or produced a clamp notice")
+        rejected = {}
+        for name, text in (("current-below-minimum", {"schema_version": SESSION_SCHEMA, "parameters": {"attackMs": .1}}),
+                           ("legacy-string", {"schema_version": 1, "parameters": {"attackMs": "0.1"}}),
+                           ("legacy-null", {"schema_version": 1, "parameters": {"releaseMs": None}}),
+                           ("legacy-array", {"schema_version": 1, "parameters": {"attackMs": [0.1]}}),
+                           ("legacy-nan", '{"schema_version":1,"parameters":{"attackMs":NaN}}'),
+                           ("legacy-infinite", '{"schema_version":1,"parameters":{"releaseMs":1e999}}'),
+                           ("legacy-above-maximum", {"schema_version": 1, "parameters": {"attackMs": 101}}),
+                           ("unknown-version", {"schema_version": 3, "parameters": {}})):
+            session = folder / f"{name}.json"
+            if isinstance(text, str):
+                session.write_text(text, encoding="utf-8")
+            else:
+                write_json(session, text)
+            rejected[name] = self.command("render", "--source", folder / "input.wav", "--out", folder / f"{name}.wav",
+                                          "--session", session, "--overwrite", reject=True)["rejected"]
+        return {"legacy_notice": json.loads(notice)["notice"], "rejected": rejected}
 
     def no_clobber(self, folder, sidecar=False):
         write_float_wav(folder / "input.wav", fixture("impulse"))
@@ -624,6 +670,7 @@ class Runner:
                                ("ratio", {"schema_version": 1, "parameters": {"ratio": 0}})):
                 self.case("STATE-REJECT-" + name, ["STATE-VALIDATION"], ["TS-011"], lambda f, d=data: self.bad_session(f, d))
             self.case("STATE-PARAMETER-BOUNDARIES", ["STATE-VALIDATION"], ["TS-011"], self.parameter_boundaries)
+            self.case("STATE-MIGRATE-LEGACY-TIMING", ["STATE-VALIDATION"], ["TS-011"], self.legacy_session_migration)
         elif suite == "dsp":
             for kind in ("silence", "impulse", "noise", "multitone"):
                 self.case("CMP-UNITY-" + kind, ["CMP-UNITY", "EXPORT-ROUNDTRIP"], ["TS-007", "TS-013"], lambda f, k=kind: self.identity(f, k))

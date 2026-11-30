@@ -52,8 +52,22 @@ from the exact known float32 stereo writer format. Recovery preserves the
 original and labels the new file `.recovered-incomplete.wav`. Power-loss
 persistence is not guaranteed by these OS-level atomic replacement checks.
 
-Schema 1 is the sole known historical schema: migration is explicitly identity.
-Unknown versions fail rather than guessing. Missing-source recovery prompts for
+Sessions are written as schema 2. In schema 2, `attackMs` (7.5–100 ms) and
+`releaseMs` (25–2000 ms) mean the overall 63.2% gain step response, including the
+compressor's 10 ms detector. Schema 1 (written before this change) still loads
+and is migrated in `Session.h`:
+- A finite `attackMs` below 7.5 or `releaseMs` below 25 is raised to that minimum.
+- Every other value is kept as saved. In-range schema-1 timing therefore now
+  responds faster than when it was saved (10/150 ms responded in about 18/164 ms
+  before).
+- The desktop shows a dismissible, non-blocking notice. It names each clamped
+  parameter with its old and new value, lists kept timing values, and explains the
+  new meaning. The CLI writes the clamp notice to stderr.
+- The next save, including the recovery snapshot, writes schema 2.
+
+Schema-2 files, live UI edits and assistant patches are never clamped:
+out-of-range values are rejected. Malformed, NaN and infinite values are rejected
+in both versions. Unknown versions fail rather than guessing. Missing-source recovery prompts for
 the original WAV and verifies the saved digest before applying any session
 controls. A session lacking a digest cannot automatically relocate its source.
 

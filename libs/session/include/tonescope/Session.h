@@ -5,13 +5,55 @@
 #include <map>
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 namespace tonescope::session {
 using namespace juce;
-// Schema 1 is the only historical format. Its migration is an identity;
-// guessed migrations of unknown versions are deliberately rejected.
-inline var migrateDocument(var document) {
-    if(!document.isObject()||!document["schema_version"].isInt()||int(document["schema_version"])!=1)
-        throw std::runtime_error("Unsupported session schema_version; known migration: schema 1 identity");
+// Schema 2: attackMs/releaseMs are the overall 63.2% gain step response
+// including the 10 ms RMS detector, with minimums 7.5 ms and 25 ms.
+// Schema 1 (written before that change) migrates: finite numeric attackMs
+// below 7.5 or releaseMs below 25 are raised to the minimum and reported; all
+// other values are kept, so in-range schema-1 timing now responds faster than
+// it did when saved. Malformed values are left for the loader to reject.
+// Unknown versions are rejected rather than guessed. Live UI/assistant edits
+// never pass through this migration and keep strict range validation.
+constexpr int currentSchemaVersion = 2;
+struct ParameterMigration { String key; double from = 0, to = 0; };
+struct SessionMigration {
+    int fromVersion = currentSchemaVersion;
+    std::vector<ParameterMigration> clamped, kept; // kept: in-range saved timing, unchanged
+    bool migrated() const { return fromVersion != currentSchemaVersion; }
+    static String ms(double value) { return String(value, 3).trimCharactersAtEnd("0").trimCharactersAtEnd(".") + " ms"; }
+    String notice() const {
+        if (!migrated()) return {};
+        String text = "Session saved with schema " + String(fromVersion) + " was migrated to schema " + String(currentSchemaVersion) + ".";
+        for (const auto& change : clamped)
+            text << " " << change.key << " " << ms(change.from) << " was raised to " << ms(change.to) << ", the new minimum.";
+        for (const auto& value : kept)
+            text << " " << value.key << " " << ms(value.from) << " was kept.";
+        text << " Attack and release now mean the overall response including the 10 ms detector, so saved timing responds faster than before.";
+        return text;
+    }
+};
+inline var migrateDocument(var document, SessionMigration* report = nullptr) {
+    if(!document.isObject()||!document["schema_version"].isInt()) throw std::runtime_error("Unsupported session schema_version; known: 1 (migrated), 2");
+    const int version=int(document["schema_version"]);
+    if(version!=1&&version!=currentSchemaVersion) throw std::runtime_error("Unsupported session schema_version; known: 1 (migrated), 2");
+    SessionMigration migration; migration.fromVersion=version;
+    if(version==1) {
+        document=JSON::parse(JSON::toString(document));
+        document.getDynamicObject()->setProperty("schema_version",currentSchemaVersion);
+        if(auto* values=document["parameters"].getDynamicObject()) {
+            for(auto [key,minimum]:{std::pair<const char*,double>{"attackMs",7.5},{"releaseMs",25.}}) {
+                auto value=values->getProperty(key);
+                if(!(value.isDouble()||value.isInt()||value.isInt64())||!std::isfinite(double(value))) continue;
+                if(double(value)<minimum) {
+                    migration.clamped.push_back({key,double(value),minimum});
+                    values->setProperty(key,minimum);
+                } else migration.kept.push_back({key,double(value),double(value)});
+            }
+        }
+    }
+    if(report) *report=migration;
     return document;
 }
 class ParameterHistory {
@@ -24,10 +66,10 @@ public:
 private:
     Parameters current;std::vector<Parameters> undoStates,redoStates;
 };
-inline Parameters loadParametersDocument(var document) {
-    document=migrateDocument(document);
+inline Parameters loadParametersDocument(var document, SessionMigration* report = nullptr) {
+    document=migrateDocument(document, report);
     auto* root = document.getDynamicObject();
-    if (!root || !document["schema_version"].isInt() || int(document["schema_version"]) != 1) throw std::runtime_error("Unsupported session schema_version");
+    if (!root || !document["schema_version"].isInt() || int(document["schema_version"]) != currentSchemaVersion) throw std::runtime_error("Unsupported session schema_version");
     for (const auto& p : root->getProperties())
         if (p.name != Identifier("schema_version") && p.name != Identifier("parameters") && p.name != Identifier("source") && p.name != Identifier("ui") && p.name != Identifier("source_sha256")) throw std::runtime_error("Unknown session field");
     if(root->hasProperty("source") && (!document["source"].isString() || document["source"].toString().length()>32768)) throw std::runtime_error("Session source must be a bounded string");
@@ -89,9 +131,12 @@ inline Parameters loadParametersDocument(var document) {
     }
     return result;
 }
-inline Parameters loadParameters(const File& file) {
+inline var readSessionDocument(const File& file) {
     if(!file.existsAsFile()||file.getSize()>5*1024*1024)throw std::runtime_error("Session missing or exceeds 5 MiB");
     var document;if(JSON::parse(file.loadFileAsString(),document).failed())throw std::runtime_error("Invalid session JSON");
-    return loadParametersDocument(document);
+    return document;
+}
+inline Parameters loadParameters(const File& file, SessionMigration* report = nullptr) {
+    return loadParametersDocument(readSessionDocument(file), report);
 }
 }

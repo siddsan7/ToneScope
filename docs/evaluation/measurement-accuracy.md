@@ -45,7 +45,12 @@ Limit of this design: the calibration is exact only for the reference step. A de
 
 Deep, hard-knee steps far above the threshold respond faster on attack and slower on release than declared. The error shrinks as the settings get longer.
 
-Changing the ranges also changes the session contract. A saved session with attack below 7.5 ms or release below 25 ms is now rejected. A saved 10/150 session now responds in 10/150 ms on the reference step, instead of the old 18/164 ms.
+Deep, hard-knee material is where this matters most: on the 20:1 hard-knee step above, the fastest setting (7.5/25 ms) responds 64% faster on attack and 108% slower on release than declared.
+
+Saved sessions migrate instead of failing (session schema 2; see [native-state.md](../transport/native-state.md)):
+- Sessions written before this change are schema 1. On load, a finite `attackMs` below 7.5 ms or `releaseMs` below 25 ms is raised to the minimum. The desktop shows a dismissible notice naming each parameter with its old and new value, and the CLI reports the same text on stderr.
+- In-range schema-1 values are kept but now mean the overall response. A saved 10/150 session therefore responds in 10/150 ms on the reference step instead of its old 18/164 ms, and the desktop notice says so.
+- The next save writes schema 2. Schema-2 files, live UI edits and assistant patches are not clamped: out-of-range values are still rejected, as are malformed, NaN and infinite values in either version.
 
 ## Compressor timing against the declared controls (`DSP-COMP-TIMING-001`)
 
