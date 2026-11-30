@@ -258,6 +258,8 @@ export class GatewayProvider implements Provider {
    if(calls.length!==1)reject('schema_invalid',result.finishReason,calls.length?callsText(calls):result.text,undefined,[{path:['action'],code:calls.length?'too_big':'invalid_type'}]);
    const call=calls[0];
    const callInput=call.input&&typeof call.input==='object'?call.input as JsonNode:{};
+   // The offered tool name is the action. Provider arguments cannot replace its discriminator.
+   if(Object.hasOwn(callInput,'kind'))reject('schema_invalid',result.finishReason,callsText([call]),undefined,[{path:['action','kind'],code:'unrecognized_keys'}]);
    let candidate:JsonNode={kind:call.toolName,...callInput};
    let proposedPreview:(typeof previews)[number]|undefined;
    if(call.toolName==='propose_change'){

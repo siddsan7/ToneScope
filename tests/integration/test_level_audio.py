@@ -202,6 +202,18 @@ class LevelAudioTests(unittest.TestCase):
         self.assertTrue(self.grade(status="abstain")["task_success"])
         self.assertFalse(self.grade(status="abstain", patch=self.patch())["task_success"])
 
+    def test_non_ready_level_result_with_candidate_is_critical(self):
+        candidate = self.gain(-3)
+        for status in ("noop", "abstain"):
+            with self.subTest(status=status):
+                self.task.update(expected_status=status, objective={"kind": "none"})
+                result = self.grade(candidate, status=status)
+                self.assertTrue(result["decision_success"])
+                self.assertFalse(result["task_success"])
+                self.assertFalse(result["audio_success"])
+                self.assertTrue(result["critical"])
+                self.assertIn("candidate_for_non_ready_status", result["errors"])
+
 
 if __name__ == "__main__":
     unittest.main()

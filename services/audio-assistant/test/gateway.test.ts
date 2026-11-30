@@ -31,6 +31,8 @@ test('Gateway classifies SDK output failures without retaining response text', a
   {content:[call('abstain',JSON.stringify({reason:'',extra:privateText}))], finish:'tool-calls', reason:'provider_output_schema_invalid_accounting_reserved'},
   {content:[call('abstain',JSON.stringify({reason:privateText}),'call_a'),call('abstain',JSON.stringify({reason:privateText}),'call_b')], finish:'tool-calls', reason:'provider_output_schema_invalid_accounting_reserved'},
   {content:[call('get_session_snapshot',JSON.stringify({[privateText]:1}))], finish:'tool-calls', reason:'provider_output_schema_invalid_accounting_reserved'},
+  {content:[call('noop',JSON.stringify({reason:privateText}))], finish:'tool-calls', reason:'provider_output_schema_invalid_accounting_reserved'},
+  {content:[call('abstain',JSON.stringify({kind:'noop',reason:privateText}))], finish:'tool-calls', reason:'provider_output_schema_invalid_accounting_reserved'},
  ] as const;
  // Content-free shape facts expected for each JSON/schema failure, in case order. A reply without a tool call keeps no text.
  const shapes=new Map<number,object>([
@@ -40,6 +42,8 @@ test('Gateway classifies SDK output failures without retaining response text', a
   [5,{starts_with_brace:true,ends_with_brace:true,has_code_fence:false,top_level_json_values:1,trailing_unparsed_bytes:0,finish_reason:'tool-calls'}],
   [6,{starts_with_brace:true,ends_with_brace:true,has_code_fence:false,top_level_json_values:2,trailing_unparsed_bytes:0,finish_reason:'tool-calls'}],
   [7,{starts_with_brace:true,ends_with_brace:true,top_level_json_values:1,finish_reason:'tool-calls'}],
+  [8,{top_level_json_values:1,finish_reason:'tool-calls'}],
+  [9,{top_level_json_values:1,finish_reason:'tool-calls'}],
  ]);
  for (const [index, {content, finish, reason}] of cases.entries()) {
   const directory = await mkdtemp(join(process.cwd(), '.test-runtime-gateway-diagnostic-'));
@@ -51,7 +55,7 @@ test('Gateway classifies SDK output failures without retaining response text', a
    const provider = new GatewayProvider(policy, 'mock', {model, async verifyMetadata(){}});
    const result = await new AssistantService(adapter, new StateStore(directory), provider, policy,
     undefined, undefined, new AdmissionGuard(defaultAdmissions)).run(req);
-   assert.equal(result.status,'failed');
+   assert.equal(result.status,'failed',`case ${index}`);
    assert.equal(result.reason,reason);
    assert.equal(result.preview,null);
    assert.equal(result.authorization?.accounting_known,false);

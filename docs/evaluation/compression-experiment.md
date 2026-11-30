@@ -1,5 +1,10 @@
 # Constrained compression experiment
 
+**Saturated: regression use only.** Rules score 16/16 on this corpus, which
+was developed alongside `compression-rules.ts`. No model can show a lift over
+rules here; `summary.json` states this under `saturation`. No compression
+holdout exists yet (the level holdout is `docs/evaluation/level-holdout.md`).
+
 ```powershell
 python evals/compression_eval.py --cli build/windows-dev/tonescope_cli_artefacts/Release/tonescope_cli.exe --output artifacts/compression-evaluation-new
 ```

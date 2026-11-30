@@ -131,6 +131,35 @@ class LevelExperimentContracts(unittest.TestCase):
         self.assertEqual(stats["boundary_tasks"], 1)
         self.assertEqual(stats["correct_boundary_decisions"], 0)
 
+    def test_rendered_edits_and_safe_declines_have_separate_denominators(self):
+        def row(task, expected, arm, status, grade=None, repeat=0):
+            return {"task_id": task, "expected_status": expected, "arm": arm,
+                    "status": status, "grade": grade, "repeat": repeat}
+
+        success = {"task_success": True, "decision_success": True, "critical": False}
+        unsafe = {"task_success": False, "decision_success": True, "critical": True}
+        stats = summarize([
+            row("edit", "ready", "rules", "completed", success),
+            row("noop", "noop", "rules", "completed", success),
+            row("decline", "abstain", "rules", "completed", unsafe),
+            row("edit", "ready", "tool-grounded", "failed"),
+            row("edit", "ready", "tool-grounded", "blocked", repeat=1),
+            row("noop", "noop", "tool-grounded", "completed", success),
+            row("decline", "abstain", "tool-grounded", "blocked"),
+        ])
+        rules = stats["arms"]["rules"]
+        self.assertEqual(rules["feasible_task_successes"], 2)
+        self.assertEqual(rules["rendered_edits"]["successes"], 1)
+        self.assertEqual(rules["declines"], {"scheduled": 1, "attempted": 1, "successes": 0})
+        model = stats["arms"]["tool-grounded"]
+        self.assertEqual(model["rendered_edits"]["scheduled"], 2)
+        self.assertEqual(model["rendered_edits"]["attempted"], 1)
+        self.assertEqual(model["rendered_edits"]["successes"], 0)
+        self.assertEqual(model["declines"], {"scheduled": 1, "attempted": 0, "successes": 0})
+        paired = stats["paired_rendered_edit_capture_comparisons"]["tool-grounded_minus_rules"]
+        self.assertEqual(paired["matched_attempts"], 1)
+        self.assertEqual(paired["interval"], {"estimate": -1, "low": -1, "high": -1, "clusters": 1})
+
 
 if __name__ == "__main__":
     unittest.main()
