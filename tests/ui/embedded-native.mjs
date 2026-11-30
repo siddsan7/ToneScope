@@ -1,6 +1,8 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {waitForEmbeddedTarget,waitForEmbeddedFrontend} from './embedded-discovery.mjs';
 import {assistantProposalReady} from './assistant-state.mjs';
+import {checkTaskComparison} from './task-comparison-native.mjs';
+import {checkUsabilityPreflight} from './usability-preflight.mjs';
 
 // Hardware-free test of the actual bundled page and native command boundary.
 const port=Number(process.env.TONESCOPE_WEB_DEBUG_PORT ?? 9337);
@@ -130,6 +132,12 @@ if(process.env.TONESCOPE_TEST_ASSISTANT==='1'){
   await invoke('assistant.history.delete');
   await waitFor(state=>state.assistant?.status==='idle','history deletion');
   evidence.assistant={nativePreview:true,explicitApply:true,oneUndo:true,baselineCandidateAB:true,frozenMatchDb:matched.assistant.matchGainDb,unrelatedControlsPreserved:true,manualContrastDb:measured.microscope.measurements.dryContrastDb};
+}
+if(process.env.TONESCOPE_TEST_TASK_COMPARISON==='1'){
+  evidence.taskComparison=await checkTaskComparison({call,evaluate,invoke,waitFor,settled});
+}
+if(process.env.TONESCOPE_STUDY_BUNDLE){
+  evidence.usabilityPreflight=await checkUsabilityPreflight({evaluate,invoke,waitFor,clickText});
 }
 await new Promise(resolve=>setTimeout(resolve,200));
 await evaluate(`document.querySelectorAll('main,aside').forEach(element=>element.scrollTo(0,0))`);
