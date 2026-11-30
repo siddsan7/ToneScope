@@ -3,7 +3,7 @@
 `CallbackProbe` is disabled by default. Its disabled RAII path reads one proven
 lock-free boolean and never reads a clock or the device sample rate. When enabled,
 it records a steady-clock scope in the native audio callback. On this MSVC build
-that clock uses QPC. Storage is fixed (272 bytes in the checked Windows x64 build),
+that clock uses QPC. Storage is fixed,
 with 24 histogram bins and lock-free counters. Recording allocates no memory and
 performs no locking, filesystem access, logging or UI work.
 
@@ -25,6 +25,15 @@ cannot certify that other callbacks met their complete deadlines.
 A p99.9 descriptive estimate is still exported below 1000 samples, alongside
 `insufficientQualificationSampleCount=true`; reaching 1000 samples does not
 establish any device qualification.
+
+The report also counts scopes at or above half of their own nominal buffer
+period in `scope_at_or_above_half_period`. Equality counts against the strict
+50% limit. This resolves the threshold directly when a histogram bin spans it.
+With N observations, nearest-rank p99.9 is below half the period when at most
+floor(N / 1000) observations reach the limit. The report exports that
+comparison as `scope_p999_below_half_period`. It is null for inconsistent
+or saturated snapshots, unknown periods, or fewer than 1000 observations.
+The comparison covers the observed scope and all callbacks since reset.
 
 Histogram bounds are inclusive upper bounds: [0,250 ns], then successive powers
 of two, with the final open-ended bucket above 1.048576 seconds. Exported p50/p95/
@@ -48,7 +57,7 @@ Export observations under Callback observations. Export uses a dedicated
 kind/version-checked JSON publisher with readback and atomic replacement; it does
 not accept the session schema. The native file chooser confirms replacements and
 the source WAV cannot be the report destination. Device identity is included only
-in the explicitly requested local export; review it before sharing. The export also includes compiled source identity and scoped runtime counters (queue-full events, observed starvation/source faults, capture overflows and coalesced device/control fault notifications). It excludes paths, waveform samples, session contents and credentials; counters are process observations, not OS xruns or exhaustive telemetry.
+in the explicitly requested local export; review it before sharing. The export also includes compiled source identity and scoped runtime counters (queue-full events, observed starvation/source faults, capture overflows, coalesced device/control fault notifications, and the JUCE driver xrun and callback overrun counts described in `qualification/README.md`). It excludes paths, waveform samples, session contents and credentials; counters are not exhaustive telemetry, and driver xrun coverage depends on the backend.
 
 Verification uses deterministic injected elapsed times for counts, deadline
 edges, percentile bounds, unknown periods and aggregate/bucket overflow; it also
