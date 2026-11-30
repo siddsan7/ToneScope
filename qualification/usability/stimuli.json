@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "lock_id": "tonescope-usability-pilot-stimuli-v1",
+  "classification": "PUBLIC INSPECTABLE PILOT STIMULI; NOT AN UNSEEN HOLDOUT",
+  "source_url": "https://zenodo.org/records/14963133",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Pedroza, Hegel, et al. Guitar-TECHS: An Electric Guitar Dataset Covering Techniques, Musical Excerpts, Chords and Scales Using a Diverse Array of Hardware. ICASSP 2025, IEEE. DOI 10.1109/ICASSP49660.2025.10887996. CC BY 4.0.",
+  "selection": "Direct-input scales, one key per player (P1 C, P2 G). Harshness excerpt 2-10 s; compressor phrase 12-13.5 s. Fixed from level envelopes before any listening.",
+  "excerpt_peak": 0.35,
+  "records": [
+    {
+      "clip": "A",
+      "player_group": "P1",
+      "file": "P1-scales-C.wav",
+      "archive_url": "https://zenodo.org/api/records/14963133/files/P1_scales.zip/content",
+      "archive_bytes": 453349723,
+      "archive_published_md5": "9c0b98e8fb42a522df727ea8bf545e4f",
+      "member": "P1_scales/audio/directinput/directinput_C.wav",
+      "bytes": 23163468,
+      "crc32": "314d597e",
+      "sha256": "8dff7e7eda6cea8223bf2db200f8da91e06fc6e633569b032b770aefa6ab5a61",
+      "frames": 7680000,
+      "channels": 1,
+      "sample_rate_hz": 48000,
+      "bits": 24,
+      "harshness_excerpt_frames": [
+        96000,
+        480000
+      ],
+      "compressor_phrase_frames": [
+        576000,
+        648000
+      ]
+    },
+    {
+      "clip": "B",
+      "player_group": "P2",
+      "file": "P2-scales-G.wav",
+      "archive_url": "https://zenodo.org/api/records/14963133/files/P2_scales.zip/content",
+      "archive_bytes": 471254783,
+      "archive_published_md5": "96664853872f51e5f8aa4447313b7cf5",
+      "member": "P2_scales/audio/directinput/directinput_G.wav",
+      "bytes": 46380690,
+      "crc32": "a42f1380",
+      "sha256": "57dc68edf8648705e7d64cfa9d5bc2bc488c67c57d663adedaaed124c0695be4",
+      "frames": 7730000,
+      "channels": 2,
+      "sample_rate_hz": 48000,
+      "bits": 24,
+      "harshness_excerpt_frames": [
+        96000,
+        480000
+      ],
+      "compressor_phrase_frames": [
+        576000,
+        648000
+      ]
+    }
+  ]
+}
