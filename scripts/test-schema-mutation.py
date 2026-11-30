@@ -53,11 +53,14 @@ def main():
         original = session.read_bytes().decode("utf-8")
         summary.update(product_header_sha256=digest(session),test_source_sha256=digest(test),cmake_sha256=digest(cmake))
         # Remove only schema-version tests, retaining object checks and every
-        # other validation. Both independent guards must be changed.
+        # other validation. The migration type and version guards and the
+        # current-schema loader guard must all be changed.
         changes = [
-            ('if(!document.isObject()||!document["schema_version"].isInt()||int(document["schema_version"])!=1)',
+            ('if(!document.isObject()||!document["schema_version"].isInt())',
              'if(!document.isObject())'),
-            ('if (!root || !document["schema_version"].isInt() || int(document["schema_version"]) != 1)',
+            ('if(version!=1&&version!=currentSchemaVersion)',
+             'if(false)'),
+            ('if (!root || !document["schema_version"].isInt() || int(document["schema_version"]) != currentSchemaVersion)',
              'if (!root)'),
         ]
         mutated=original
@@ -68,8 +71,8 @@ def main():
                 raise RuntimeError(f"mutation preimage drift: expected exactly one guard, got {count}: {before}")
             mutated=mutated.replace(before,after)
             summary["changed_guards"].append({"before":before,"after":after,"replace_count":count})
-        if mutated==original or len(summary["changed_guards"])!=2:
-            raise RuntimeError("mutation did not change exactly two guards")
+        if mutated==original or len(summary["changed_guards"])!=len(changes):
+            raise RuntimeError("mutation did not change every schema-version guard")
         project=out/"project"
         project.mkdir(exist_ok=True)
         for label,text in (("baseline",original),("mutant",mutated)):
@@ -120,9 +123,11 @@ endforeach()
         summary["product_header_unchanged"]=digest(session)==summary["product_header_sha256"]
         baseline_text=(out/"baseline-stdout.log").read_text(encoding="utf-8")
         mutant_text=(out/"mutant-stdout.log").read_text(encoding="utf-8")
-        expected_outcomes=("schema_cases=5 failures=0" in baseline_text and "schema_cases=5 failures=4" in mutant_text
+        rejected_versions=("schema-3","schema-99","schema-0","schema-float","schema-missing")
+        expected_outcomes=("schema_cases=18 failures=0" in baseline_text
+            and f"schema_cases=18 failures={len(rejected_versions)}" in mutant_text
             and all(f"{case} expected=reject actual=accept result=FAIL" in mutant_text
-                    for case in ("schema-99","schema-0","schema-float","schema-missing")))
+                    for case in rejected_versions))
         summary["expected_behavioral_outcomes"]=expected_outcomes
         summary["baseline_byte_identical"]=summary["baseline_header"]["sha256"]==summary["product_header_sha256"]
         killed=(baseline["exit_code"]==0 and mutant["exit_code"]==1 and not mutant.get("timed_out")
