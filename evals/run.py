@@ -169,12 +169,13 @@ class Runner:
 
     def compressor(self, folder):
         # DC isolates static amplitude response after 2.5 s settling. No timing claim.
+        # Uses the fastest valid timing (7.5/25 ms); the static curve does not depend on it.
         metrics = {}
         for level in (-30, -18, -6):
             amplitude = 10 ** (level / 20)
             samples = [[amplitude] * 144000]
             actual = self.render(folder, samples, {"compressor": True, "thresholdDb": -18,
-                                 "ratio": 4, "kneeDb": 0, "attackMs": 1, "releaseMs": 10},
+                                 "ratio": 4, "kneeDb": 0, "attackMs": 7.5, "releaseMs": 25},
                                  output=f"level{level}.wav")
             source_level = rms(read_wav(folder / f"level{level}-input.wav")[1][0][-24000:])
             measured = 20 * math.log10(rms(actual[0][-24000:]) / source_level)
@@ -207,61 +208,118 @@ class Runner:
         return metrics
 
     TIMING_CASES = [(str(rate), rate, 10, 150) for rate in (44100, 48000, 96000)]
-    TIMING_CASES += [("fast-48000", 48000, .1, 10), ("slow-8000", 8000, 100, 2000)]
+    TIMING_CASES += [("default-48000", 48000, 18, 160), ("fastest-48000", 48000, 7.5, 25),
+                     ("slow-8000", 8000, 100, 2000)]
+    TIMING_TONES_HZ = (100, 1000)
 
     def compressor_declared_timing(self, folder):
-        # Black-box oracle: a DC step's dB gain must pass 63.2% of the way
-        # between the two independent static-curve gains after the declared
-        # attackMs/releaseMs. Only the static curve and the definition of a
-        # time constant are used; no product recurrence or coefficient code.
-        # Elapsed time counts samples after the first sample at the new level,
-        # so a one-sample convention difference stays inside the 2-sample floor.
+        # Black-box oracle on tone bursts: a sine stepping 0.02 -> 0.5 -> 0.02
+        # amplitude must move its gain envelope 63.2% of the way between the
+        # two independent static-curve gains (at the sine's RMS level) within
+        # the declared attackMs/releaseMs. The gain envelope is output/input
+        # per sample (the compressor applies one linked gain); samples within
+        # 1e-3 of a zero crossing are skipped. No product recurrence or
+        # coefficients are used. Elapsed time counts samples after the first
+        # sample at the new amplitude.
         metrics, failures = {}, []
-        threshold, ratio, knee = -18, 4, 6
+        threshold, ratio, knee, low_amplitude, high_amplitude = -18, 4, 6, .02, .5
         for name, rate, attack_ms, release_ms in self.TIMING_CASES:
-            settle = rate // 2
-            high = max(settle, math.ceil(8 * attack_ms * rate / 1000))
-            low = max(settle, math.ceil(8 * release_ms * rate / 1000))
-            samples = [[.02] * settle + [.5] * high + [.02] * low]
-            params = {"compressor": True, "thresholdDb": threshold, "ratio": ratio, "kneeDb": knee,
-                      "attackMs": attack_ms, "releaseMs": release_ms}
-            if rate == 8000:
-                params["toneHz"] = 3200
-            target = f"declared-{name}.wav"
-            actual = self.render(folder, samples, params, output=target, rate=rate)
-            source = read_wav(folder / (Path(target).stem + "-input.wav"))[1][0]
-            if len(actual) != 1 or len(actual[0]) != len(source):
-                raise AssertionError("compressor timing render changed sample count or channels")
-            gain = [20 * math.log10(y / x) for y, x in zip(actual[0], source)]
-            static = {level: compressor_gain_db(20 * math.log10(source[index]), threshold, ratio, knee)
-                      for level, index in (("low", 0), ("high", settle))}
-            transitions = {}
-            for transition, start, end, before, after, declared_ms in (
-                    ("attack", settle, settle + high, "low", "high", attack_ms),
-                    ("release", settle + high, len(source), "high", "low", release_ms)):
-                g0, g1 = static[before], static[after]
-                target_gain = g0 + (g1 - g0) * (1 - math.exp(-1))
-                direction = 1 if g1 > g0 else -1
-                measured = next(i for i, v in enumerate(gain[start:end]) if direction * (v - target_gain) >= 0)
-                declared = declared_ms * rate / 1000
-                allowed = max(GATES["compressor_timing_samples"], GATES["compressor_timing_relative"] * declared)
-                settled_error = gain[end - 1] - g1
-                transitions[transition] = {
-                    "declared_ms": declared_ms, "declared_samples": declared, "measured_samples": measured,
-                    "measured_ms": measured * 1000 / rate, "error_samples": measured - declared,
-                    "allowed_samples": allowed, "start_gain_db": g0, "settled_gain_db": g1,
-                    "target_gain_db": target_gain, "plateau_end_error_db": settled_error,
-                    "input_interval": [start, end], "pass": abs(measured - declared) <= allowed
-                                                            and abs(settled_error) <= GATES["compressor_db"]}
-                if not transitions[transition]["pass"]:
-                    failures.append(f"{name}/{transition}: crossed at {measured * 1000 / rate:.3f} ms, "
-                                    f"declared {declared_ms} ms +/- {allowed * 1000 / rate:.3f} ms, "
-                                    f"plateau end {settled_error:+.4f} dB from static curve")
-            metrics[name] = {"sample_rate_hz": rate, "parameters": params, "frames": len(source),
-                             "transitions": transitions}
+            for tone in self.TIMING_TONES_HZ:
+                settle = rate // 2
+                high = max(settle, math.ceil(8 * attack_ms * rate / 1000))
+                low = max(settle, math.ceil(8 * release_ms * rate / 1000))
+                amplitude = [low_amplitude] * settle + [high_amplitude] * high + [low_amplitude] * low
+                samples = [[a * math.sin(2 * math.pi * tone * n / rate) for n, a in enumerate(amplitude)]]
+                params = {"compressor": True, "thresholdDb": threshold, "ratio": ratio, "kneeDb": knee,
+                          "attackMs": attack_ms, "releaseMs": release_ms}
+                if rate == 8000:
+                    params["toneHz"] = 3200
+                target = f"declared-{name}-{tone}hz.wav"
+                actual = self.render(folder, samples, params, output=target, rate=rate)
+                source = read_wav(folder / (Path(target).stem + "-input.wav"))[1][0]
+                if len(actual) != 1 or len(actual[0]) != len(source):
+                    raise AssertionError("compressor timing render changed sample count or channels")
+                gain = [20 * math.log10(y / x) if abs(x) > 1e-3 else None for y, x in zip(actual[0], source)]
+                static = {level: compressor_gain_db(20 * math.log10(a / math.sqrt(2)), threshold, ratio, knee)
+                          for level, a in (("low", low_amplitude), ("high", high_amplitude))}
+                transitions = {}
+                for transition, start, end, before, after, declared_ms in (
+                        ("attack", settle, settle + high, "low", "high", attack_ms),
+                        ("release", settle + high, len(source), "high", "low", release_ms)):
+                    g0, g1 = static[before], static[after]
+                    target_gain = g0 + (g1 - g0) * (1 - math.exp(-1))
+                    direction = 1 if g1 > g0 else -1
+                    measured = next(i for i, v in enumerate(gain[start:end])
+                                    if v is not None and direction * (v - target_gain) >= 0)
+                    declared = declared_ms * rate / 1000
+                    allowed = max(GATES["compressor_timing_samples"], GATES["compressor_timing_relative"] * declared)
+                    settled_error = next(v for v in reversed(gain[start:end]) if v is not None) - g1
+                    transitions[transition] = {
+                        "declared_ms": declared_ms, "declared_samples": declared, "measured_samples": measured,
+                        "measured_ms": measured * 1000 / rate, "error_samples": measured - declared,
+                        "allowed_samples": allowed, "start_gain_db": g0, "settled_gain_db": g1,
+                        "target_gain_db": target_gain, "plateau_end_error_db": settled_error,
+                        "input_interval": [start, end], "pass": abs(measured - declared) <= allowed
+                                                                and abs(settled_error) <= GATES["compressor_db"]}
+                    if not transitions[transition]["pass"]:
+                        failures.append(f"{name}/{tone} Hz/{transition}: crossed at {measured * 1000 / rate:.3f} ms, "
+                                        f"declared {declared_ms} ms +/- {allowed * 1000 / rate:.3f} ms, "
+                                        f"plateau end {settled_error:+.4f} dB from static curve")
+                metrics[f"{name}-{tone}hz"] = {"sample_rate_hz": rate, "tone_hz": tone, "parameters": params,
+                                               "frames": len(source), "transitions": transitions}
         write_json(folder / "metrics.json", metrics)
         if failures:
             raise AssertionError("compressor timing differs from declared settings: " + "; ".join(failures))
+        return metrics
+
+    @staticmethod
+    def thd_n_percent(samples, frequency, rate):
+        # Least-squares fit of DC plus the known fundamental; the residual is
+        # distortion plus noise. Standard library only.
+        basis = [(math.sin(2 * math.pi * frequency * n / rate), math.cos(2 * math.pi * frequency * n / rate), 1.)
+                 for n in range(len(samples))]
+        normal = [[math.fsum(b[i] * b[j] for b in basis) for j in range(3)] for i in range(3)]
+        right = [math.fsum(b[i] * y for b, y in zip(basis, samples)) for i in range(3)]
+        for column in range(3):
+            for row in range(3):
+                if row != column:
+                    factor = normal[row][column] / normal[column][column]
+                    normal[row] = [a - factor * b for a, b in zip(normal[row], normal[column])]
+                    right[row] -= factor * right[column]
+        coefficients = [right[i] / normal[i][i] for i in range(3)]
+        residual = [y - math.fsum(c * v for c, v in zip(coefficients, b)) for b, y in zip(basis, samples)]
+        fundamental_rms = math.hypot(coefficients[0], coefficients[1]) / math.sqrt(2)
+        return 100 * rms(residual) / fundamental_rms, fundamental_rms
+
+    def compressor_distortion(self, folder):
+        # THD+N guard on a steady 0.5-amplitude sine (threshold -18, ratio 4,
+        # knee 6), measured over the last second of 2.5 s at 48 kHz. Baselines
+        # are this measurement on the 5e139a3 build (10 ms RMS detector;
+        # defaults 10/150 ms, fastest 0.1/10 ms). Each role may rise at most
+        # compressor_thd_max_increase_db above its baseline.
+        baseline = GATES["compressor_thd_baseline_percent"]
+        limit_db = GATES["compressor_thd_max_increase_db"]
+        rate, amplitude = 48000, .5
+        roles = {"default": {}, "fastest": {"attackMs": 7.5, "releaseMs": 25}}
+        metrics, failures = {}, []
+        for role, timing in roles.items():
+            for frequency in (82, 100, 1000):
+                samples = [[amplitude * math.sin(2 * math.pi * frequency * n / rate) for n in range(int(2.5 * rate))]]
+                params = {"compressor": True, "thresholdDb": -18, "ratio": 4, "kneeDb": 6, **timing}
+                actual = self.render(folder, samples, params, output=f"thd-{role}-{frequency}hz.wav", rate=rate)
+                thd, fundamental = self.thd_n_percent(actual[0][int(1.5 * rate):], frequency, rate)
+                reference = baseline[role][str(frequency)]
+                change = 20 * math.log10(thd / reference)
+                metrics[f"{role}-{frequency}hz"] = {
+                    "parameters": params, "thd_n_percent": thd, "baseline_percent": reference,
+                    "change_db": change, "limit_db": limit_db, "pass": change <= limit_db,
+                    "steady_gain_db": 20 * math.log10(fundamental * math.sqrt(2) / amplitude)}
+                if change > limit_db:
+                    failures.append(f"{role} {frequency} Hz: THD+N {thd:.4f}% vs baseline {reference:.4f}% "
+                                    f"({change:+.2f} dB, limit +{limit_db} dB)")
+        write_json(folder / "metrics.json", metrics)
+        if failures:
+            raise AssertionError("compressor distortion increased: " + "; ".join(failures))
         return metrics
 
     def compressor_agreement(self, folder):
@@ -515,8 +573,8 @@ class Runner:
     def parameter_boundaries(self, folder):
         # Frozen scalar limits from the public contract; do not derive expected
         # acceptance by asking the implementation's validator.
-        limits = {"inputDb":(-24,24),"thresholdDb":(-60,0),"ratio":(1,20),"attackMs":(.1,100),
-                  "releaseMs":(10,2000),"kneeDb":(0,24),"makeupDb":(-24,24),"lowDb":(-18,18),
+        limits = {"inputDb":(-24,24),"thresholdDb":(-60,0),"ratio":(1,20),"attackMs":(7.5,100),
+                  "releaseMs":(25,2000),"kneeDb":(0,24),"makeupDb":(-24,24),"lowDb":(-18,18),
                   "midDb":(-18,18),"highDb":(-18,18),"midHz":(20,20000),"midQ":(.2,10),
                   "driveDb":(0,36),"toneHz":(20,20000),"outputDb":(-24,24)}
         write_float_wav(folder/"input.wav",fixture("impulse",frames=33))
@@ -575,6 +633,7 @@ class Runner:
             self.case("DSP-EQ-TRANSFER-001", ["DSP-EQ"], ["TS-004"], self.eq)
             self.case("DSP-COMP-TIMING-001", ["DSP-COMP"], ["TS-004"], self.compressor_declared_timing)
             self.case("DSP-COMP-AGREEMENT-001", ["DSP-COMP"], ["TS-004"], self.compressor_agreement)
+            self.case("DSP-COMP-THD-001", ["DSP-COMP"], ["TS-004"], self.compressor_distortion)
             self.case("DSP-DOMAIN-CHANNEL-001", ["CMP-PHASE", "IO-LIMIT"], ["TS-001", "TS-007"], self.channels_and_domain)
             self.case("DSP-XOVER-COMPLEX-001", ["DSP-XOVER"], ["TS-010"], self.crossover)
             self.case("DSP-ALIAS-CONVERGENCE-001", ["DSP-DRIVE", "GRAPH-LATENCY"], ["TS-004", "TS-010"], self.alias)

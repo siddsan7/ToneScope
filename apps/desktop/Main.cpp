@@ -251,9 +251,9 @@ public:
 
         addControl("Ratio",1,20,4," :1",&tonescope::Parameters::ratio);
 
-        addControl("Attack",0.1,100,10," ms",&tonescope::Parameters::attackMs);
+        addControl("Attack",7.5,100,18," ms",&tonescope::Parameters::attackMs);
 
-        addControl("Release",10,2000,150," ms",&tonescope::Parameters::releaseMs);
+        addControl("Release",25,2000,160," ms",&tonescope::Parameters::releaseMs);
 
         addControl("Knee",0,24,6," dB",&tonescope::Parameters::kneeDb);
 

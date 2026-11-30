@@ -12,8 +12,8 @@ def save(path, obj):
 
 ranges = {
     'inputDb':(-24,24,0,'dB'), 'thresholdDb':(-60,0,-18,'dBFS'),
-    'ratio':(1,20,4,'ratio'), 'attackMs':(.1,100,10,'ms'),
-    'releaseMs':(10,2000,150,'ms'), 'kneeDb':(0,24,6,'dB'),
+    'ratio':(1,20,4,'ratio'), 'attackMs':(7.5,100,18,'ms'),
+    'releaseMs':(25,2000,160,'ms'), 'kneeDb':(0,24,6,'dB'),
     'makeupDb':(-24,24,0,'dB'), 'lowDb':(-18,18,0,'dB'),
     'midDb':(-18,18,0,'dB'), 'highDb':(-18,18,0,'dB'),
     'midHz':(20,20000,1000,'Hz'), 'midQ':(.2,10,.707,'Q'),

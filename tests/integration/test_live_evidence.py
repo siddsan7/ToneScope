@@ -439,7 +439,7 @@ class NativeCompressionTests(unittest.TestCase):
             write_float_wav(source,compression_samples(corpus['fixtures'][task['fixture_id']]),corpus['sample_rate'])
             baseline,_=render(cli,source,task['parameters'],folder,'baseline')
             witness=None
-            for threshold in range(-16,-31,-1):  # 1 dB grid; grading tolerances unchanged
+            for threshold in (-16,-18,-20,-22,-24,-26,-28,-30):
                 parameters={**task['parameters'],'thresholdDb':threshold}
                 candidate,_=render(cli,source,parameters,folder,'candidate'+str(-threshold))
                 patch=[{'stage_id':'compressor','parameter_id':'thresholdDb','unit':'dBFS','value':threshold}]

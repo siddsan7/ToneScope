@@ -1,4 +1,5 @@
 #include "tonescope/Engine.h"
+#include "../../libs/audio-engine/src/Dsp.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -27,13 +28,16 @@ std::array<float, 2> tick(Engine& engine, float left, float right) {
     return output;
 }
 
-// Independent scalar contract: instantaneous linked mean-square energy, a
-// quadratic knee, and attack/release smoothing of reduction in dB.
-// This uses only the public Engine API and no generated or host DSP helpers.
+// Independent scalar contract: linked mean-square energy, a 10 ms detector,
+// a quadratic knee, and attack/release smoothing of reduction in dB. The
+// smoothing times come from the generated overall-response timing map, which
+// DSP-COMP-TIMING-001 checks separately; the recurrence itself is independent.
 struct Reference {
     double energy = 0, reduction = 0;
     double step(float left, float right, double rate, const Parameters& p) {
-        energy = (double(left) * left + double(right) * right) / 2.0;
+        const double detectorPole = std::exp(-1.0 / (0.010 * rate));
+        energy = detectorPole * energy + (1.0 - detectorPole) *
+            (double(left) * left + double(right) * right) / 2.0;
         const double over = 10.0 * std::log10(std::max(energy, 1e-30)) - p.thresholdDb;
         const double slope = 1.0 - 1.0 / p.ratio;
         double desired = 0;
@@ -43,7 +47,9 @@ struct Reference {
         } else if (over >= p.kneeDb / 2) {
             desired = slope * over;
         }
-        const double ms = desired > reduction ? p.attackMs : p.releaseMs;
+        double attackTau = 0, releaseTau = 0;
+        tonescope::detail::compressorSmoothing(p.attackMs, p.releaseMs, attackTau, releaseTau);
+        const double ms = desired > reduction ? attackTau : releaseTau;
         const double pole = std::exp(-1.0 / (ms * 0.001 * rate));
         reduction = pole * reduction + (1.0 - pole) * desired;
         return std::pow(10.0, (p.makeupDb - reduction) / 20.0);
@@ -57,7 +63,7 @@ void scalarReferenceTests() {
             p.compressor = true;
             p.thresholdDb = -24;
             p.ratio = 5;
-            p.attackMs = 3;
+            p.attackMs = 12;
             p.releaseMs = 80;
             p.kneeDb = knee;
             p.makeupDb = 2;
@@ -93,7 +99,7 @@ void monoAndLifecycleTests() {
         p.compressor = true;
         p.multiband = multiband;
         p.thresholdDb = -30;
-        p.attackMs = 2;
+        p.attackMs = 7.5f;
         Engine mono, stereo, fresh;
         mono.prepare(48000, 1, p);
         stereo.prepare(48000, 2, p);

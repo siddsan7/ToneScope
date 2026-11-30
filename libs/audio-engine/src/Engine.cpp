@@ -22,7 +22,7 @@ struct Biquad {
 }
 bool validate(const Parameters& p,double sr,std::string& error) {
  if(!std::isfinite(sr)||sr<8000||sr>192000) {error="sample rate outside 8000..192000";return false;}
- auto v=values(p); const double lo[]={-24,-60,1,.1,10,0,-24,-18,-18,-18,20,.2,0,20,-24,0,0}; const double hi[]={24,0,20,100,2000,24,24,18,18,18,std::min(20000.,.45*sr),10,36,std::min(20000.,.45*sr),24,0,0};
+ auto v=values(p); const double lo[]={-24,-60,1,7.5,25,0,-24,-18,-18,-18,20,.2,0,20,-24,0,0}; const double hi[]={24,0,20,100,2000,24,24,18,18,18,std::min(20000.,.45*sr),10,36,std::min(20000.,.45*sr),24,0,0};
  for(int i=0;i<17;++i) if(!range(v[i],lo[i],hi[i])) {error="parameter outside finite range at index "+std::to_string(i);return false;}
  auto order=p.order;
  std::sort(order.begin(),order.end());
@@ -48,7 +48,9 @@ struct Engine::Impl {
  }
  std::array<double,2> compress(detail::Compressor& graph, double left, double right,
                              const std::array<float,17>& v) noexcept {
-  return graph.tick(left,right,sr,v[1],v[2],v[3],v[4],v[5],v[6]);
+  double attack=0,release=0;
+  detail::compressorSmoothing(v[3],v[4],attack,release);
+  return graph.tick(left,right,sr,v[1],v[2],attack,release,v[5],v[6]);
  }
  Biquad eq[2][3];std::array<float,5> eqParameters{};double prev[2]{},lp[2]{},dcx[2]{},dcy[2]{};std::uint64_t faults=0;
 };
@@ -88,7 +90,7 @@ void Engine::setParameters(const Parameters& p) {
 bool Engine::setParametersRealtime(const Parameters& p) noexcept {
  if(p.oversampling!=impl->p.oversampling||p.multiband!=impl->p.multiband||p.crossoverLowHz!=impl->p.crossoverLowHz||p.crossoverHighHz!=impl->p.crossoverHighHz) return false;
  if((p.oversampling>1&&p.drive!=impl->p.drive)||(p.multiband&&p.compressor!=impl->p.compressor))return false;
- auto v=values(p); const double lo[]={-24,-60,1,.1,10,0,-24,-18,-18,-18,20,.2,0,20,-24,0,0};
+ auto v=values(p); const double lo[]={-24,-60,1,7.5,25,0,-24,-18,-18,-18,20,.2,0,20,-24,0,0};
  const double hi[]={24,0,20,100,2000,24,24,18,18,18,std::min(20000.,.45*impl->sr),10,36,std::min(20000.,.45*impl->sr),24,0,0};
  for(int i=0;i<17;++i) if(!range(v[i],lo[i],hi[i])) return false;
  unsigned mask=0; for(int stage:p.order) {if(stage<0 || stage>2 || (mask&(1u<<stage))) return false; mask|=1u<<stage;}

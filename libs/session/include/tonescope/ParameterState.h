@@ -34,8 +34,8 @@ inline juce::var parameterDescriptors(const Parameters& p,double rate) {
     add("input","inputDb","dB",p.inputDb,-24,24);
     add("compressor","thresholdDb","dBFS",p.thresholdDb,-60,0);
     add("compressor","ratio","ratio",p.ratio,1,20);
-    add("compressor","attackMs","ms",p.attackMs,.1,100);
-    add("compressor","releaseMs","ms",p.releaseMs,10,2000);
+    add("compressor","attackMs","ms",p.attackMs,7.5,100);
+    add("compressor","releaseMs","ms",p.releaseMs,25,2000);
     add("compressor","kneeDb","dB",p.kneeDb,0,24);
     add("compressor","makeupDb","dB",p.makeupDb,-24,24);
     add("equalizer","lowDb","dB",p.lowDb,-18,18);add("equalizer","midDb","dB",p.midDb,-18,18);

@@ -27,8 +27,8 @@
         "-cn",
         "ToneScopeCompressor"
       ],
-      "sourceSha256": "7a6dd2c703df1ecbc239750896243fcfa13c6ab22b3eed2635af25834533c011",
-      "outputSha256": "2a7f74403ed020b3fdad17489c9f0120ef0cc1049e187276c4649ba143890252"
+      "sourceSha256": "f0fc179f4b2314b0283fff40721c6fb66b62a39828df9547192d4a9208afc38e",
+      "outputSha256": "445d65f1b9c454ce0167fbe54e0320110148e6819a2e780e7cce65a762531d99"
     },
     {
       "source": "dsp/faust/biquad.dsp",
@@ -57,7 +57,21 @@
       ],
       "sourceSha256": "03c84f72a4ddfea7748bdbb22fdd490d7423fadb94b0135a690a896bdd534c96",
       "outputSha256": "0d93e00416c123c29b1fc3536d09252640ab03755c820eea3b3de3752f20e9f2"
+    },
+    {
+      "source": "dsp/faust/compressor-timing.dsp",
+      "output": "dsp/generated/ToneScopeCompressorTiming.h",
+      "arguments": [
+        "-lang",
+        "cpp",
+        "-double",
+        "-light",
+        "-cn",
+        "ToneScopeCompressorTiming"
+      ],
+      "sourceSha256": "bc665eb4a85d9929da5eea06260c5498679e56ec799cbb7d6d8d5fb8b8f807e1",
+      "outputSha256": "70dce43e652edb9683270bfd89e2ccf660eb6113dde671c22b4ce69b43767bd8"
     }
   ],
-  "scope": "Generated tanh, stateful stereo-linked compressor with audio gain and telemetry, RBJ tone EQ coefficient design and biquad recurrence. Host owns control smoothing, EQ state storage, crossover, FIR and surrounding drive filters."
+  "scope": "Generated tanh, stateful stereo-linked compressor with audio gain and telemetry, overall-response to smoothing-time timing map, RBJ tone EQ coefficient design and biquad recurrence. Host owns control smoothing, EQ state storage, crossover, FIR and surrounding drive filters."
 }

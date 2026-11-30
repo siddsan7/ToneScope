@@ -8,6 +8,7 @@
 #define FAUSTFLOAT double
 namespace tonescope_faust {
 #include "../../../dsp/generated/ToneScopeCompressor.h"
+#include "../../../dsp/generated/ToneScopeCompressorTiming.h"
 #include "../../../dsp/generated/ToneScopeBiquad.h"
 #include "../../../dsp/generated/ToneScopeEqCoefficients.h"
 }
@@ -36,6 +37,14 @@ struct Compressor {
         return audio;
     }
 };
+// attackMs/releaseMs are overall 63.2% step responses including the 10 ms RMS
+// detector; the generated map gives the compressor graph's smoothing times.
+inline void compressorSmoothing(double attack,double release,double& attackTau,double& releaseTau) noexcept {
+    tonescope_faust::ToneScopeCompressorTiming kernel;
+    double* in[]={&attack,&release};
+    double* out[]={&attackTau,&releaseTau};
+    kernel.compute(1,in,out);
+}
 inline void eqCoefficients(double kind,double hz,double q,double db,double sr,
     double& b0,double& b1,double& b2,double& a1,double& a2) noexcept {
     tonescope_faust::ToneScopeEqCoefficients kernel;

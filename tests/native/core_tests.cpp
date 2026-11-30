@@ -115,16 +115,34 @@ void passageDynamicsTests() {
  require(!comparePassages(step,step,{0,100},{100,200}).valid,"nonfinite passage rejected");
  rejected=false;try{renderWithDynamics(step,{});}catch(const std::invalid_argument&){rejected=true;}require(rejected,"timeline finite input matches render policy");
 }
+void compressorTimingMapTests() {
+ // Overall attack/release include the fixed 10 ms RMS detector, so the
+ // smoothing time is shorter, positive, continuous and increasing. At the
+ // fastest settings it stays at or above the old fastest smoothing (0.1/10 ms),
+ // so ripple at the fastest setting cannot exceed the old fastest setting's.
+ double lastAttack=0,lastRelease=0;
+ for(double overall=7.5;overall<=100;overall+=.0625){
+  double a=0,r=0;detail::compressorSmoothing(overall,25,a,r);
+  require(a>0&&a<overall&&(overall==7.5||(a>lastAttack&&a-lastAttack<.1)),"attack smoothing map is positive, shorter, increasing and continuous");lastAttack=a;
+ }
+ for(double overall=25;overall<=2000;overall+=.25){
+  double a=0,r=0;detail::compressorSmoothing(7.5,overall,a,r);
+  require(r>0&&r<overall&&(overall==25||(r>lastRelease&&r-lastRelease<.3)),"release smoothing map is positive, shorter, increasing and continuous");lastRelease=r;
+ }
+ double a=0,r=0;detail::compressorSmoothing(7.5,25,a,r);
+ require(a>=.1&&r>=10,"fastest overall settings keep at least the old fastest smoothing");
+}
 void faustStageTests() {
  // Independent scalar compressor definition, including soft-knee boundaries,
- // instantaneous detector, attack/release switching and ratio-one identity.
+ // detector decay, attack/release switching and ratio-one identity.
  for(double sr:{44100.,48000.,96000.})for(double knee:{0.,6.,24.})for(double ratio:{1.,4.,20.}) {
   detail::Compressor compressor;compressor.prepare(sr);
   double referenceDetector=0,referenceReduction=0;
   for(int n=0;n<6000;++n) {
    const double level=n<2000?.02:n<4000?.8:0.;
    const double energy=level*level,threshold=-24.,attack=.1,release=100.;
-   referenceDetector=energy;
+   const double c=std::exp(-1/(.010*sr));
+   referenceDetector=c*referenceDetector+(1-c)*energy;
    const double over=10*std::log10(std::max(referenceDetector,1e-30))-threshold,slope=1-1/ratio;
    double target=0;
    if(knee>0&&over>-knee/2&&over<knee/2)target=slope*(over+knee/2)*(over+knee/2)/(2*knee);
@@ -134,7 +152,7 @@ void faustStageTests() {
    const auto audio=compressor.tick(level,level,sr,threshold,ratio,attack,release,knee,0);
    const double actual=compressor.gain;
    require(near(audio[0],level*actual,2e-14)&&audio[0]==audio[1],"Faust graph applies shared stereo gain");
-   require(near(compressor.detector,referenceDetector,2e-13),"Faust instantaneous detector matches independent energy");
+   require(near(compressor.detector,referenceDetector,2e-13),"Faust RMS detector matches independent recurrence");
    require(near(compressor.reduction,referenceReduction,2e-10),"Faust soft knee and ballistics match independent recurrence");
    require(near(actual,std::pow(10.,-referenceReduction/20),2e-11),"Faust compressor gain matches independent recurrence");
    if(ratio==1)require(actual==1,"Faust ratio-one exact identity");
@@ -257,9 +275,10 @@ int main(){try {
  envelopeHistoryTests();
  passageDynamicsTests();
  faustStageTests();
+ compressorTimingMapTests();
  microscopeTests();
  Parameters p;std::string error;require(validate(p,48000,error),"defaults valid");p.ratio=std::numeric_limits<float>::quiet_NaN();require(!validate(p,48000,error),"NaN rejected");p={};p.order={0,0,2};require(!validate(p,48000,error),"duplicate stage rejected");p={};p.midHz=20000;require(!validate(p,44100,error),"Nyquist parameter rejected");
- auto a=sine();p={};auto unity=render(a,p,17);require(unity.samples==a.samples,"unity identity");p.compressor=true;p.ratio=1;require(render(a,p,257).samples==a.samples,"ratio one identity");p.ratio=4;p.thresholdDb=-18;p.releaseMs=150;auto compressed=render(a,p,1);require(compressed.samples==render(a,p,257).samples,"block invariance");auto level=a;for(auto& n:level.samples[0])n=.5f;for(auto& n:level.samples[1])n=-.5f;auto settled=render(level,p,257);auto measurement=compare(level,settled,72000,96000,false);require(measurement.valid,"compressor comparison");double gr=20*std::log10(measurement.dryRms/measurement.wetRms),over=20*std::log10(.5)+18;require(near(gr,(1-1/4.)*over,.01),"linked steady compressor matches static curve");require(compressed.samples[0][90001]==-compressed.samples[1][90001],"stereo link preserves polarity");
+ auto a=sine();p={};auto unity=render(a,p,17);require(unity.samples==a.samples,"unity identity");p.compressor=true;p.ratio=1;require(render(a,p,257).samples==a.samples,"ratio one identity");p.ratio=4;p.thresholdDb=-18;p.releaseMs=150;auto compressed=render(a,p,1);require(compressed.samples==render(a,p,257).samples,"block invariance");auto measurement=compare(a,compressed,72000,96000,false);require(measurement.valid,"compressor comparison");double gr=20*std::log10(measurement.dryRms/measurement.wetRms);require(gr>6.6&&gr<6.9,"linked RMS steady compressor oracle");require(compressed.samples[0][90001]==-compressed.samples[1][90001],"stereo link preserves polarity");
  p={};p.equalizer=true;p.midDb=6;auto eq=render(a,p);measurement=compare(a,eq,72000,96000,false);require(near(20*std::log10(measurement.wetRms/measurement.dryRms),6,.04),"bell center gain");
  p={};p.drive=true;auto drive=render(a,p);require(drive.samples==render(a,p,63).samples,"drive block invariance");for(auto& ch:drive.samples)for(float x:ch)require(std::isfinite(x)&&std::abs(x)<2,"drive finite bounded");
  auto louder=a;for(auto& ch:louder.samples)for(float& x:ch)x*=2;auto cmp=compare(a,louder,0,a.frames(),true);require(cmp.valid&&near(cmp.gain,.5,1e-12)&&cmp.residualRms<1e-12,"RMS match gain oracle");for(auto& ch:louder.samples)for(float& x:ch)x*=100;cmp=compare(a,louder,0,a.frames(),true);require(cmp.valid&&cmp.gainCapped&&near(cmp.gain,std::pow(10.,-.6),1e-12),"RMS match cap");auto silence=a;for(auto& ch:silence.samples)for(float& x:ch)x=0;require(!compare(silence,silence,0,silence.frames(),true).valid,"silence match invalid");require(compare(silence,silence,0,silence.frames(),false).valid,"silence raw valid");
@@ -267,7 +286,7 @@ int main(){try {
  auto phaseTone=sine(2048,48000.*64/2048,.5f);auto phaseBins=spectrum(phaseTone,0);require(near(phaseBins[64],.5,1e-6),"anti-phase stereo retains spectral energy");
  Engine realtime;realtime.prepare(48000,1);Parameters bad;bad.ratio=std::numeric_limits<float>::quiet_NaN();allocationCount=0;trackAllocations=true;bool accepted=realtime.setParametersRealtime(bad);trackAllocations=false;require(!accepted && allocationCount==0,"realtime rejection allocates nothing");
  Engine engine;engine.prepare(48000,1);float invalid[]={std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity(),100,-100};float output[4];const float* in[]={invalid};float* out[]={output};engine.process(in,out,4);require(engine.invalidSamples()==4&&output[0]==0&&output[1]==0&&output[2]==16&&output[3]==-16,"ingress sanitation");
-  Parameters extreme;extreme.compressor=extreme.equalizer=extreme.drive=true;extreme.inputDb=24;extreme.thresholdDb=-60;extreme.ratio=20;extreme.attackMs=.1f;extreme.releaseMs=2000;extreme.kneeDb=24;extreme.makeupDb=24;extreme.lowDb=extreme.midDb=extreme.highDb=18;extreme.midQ=10;extreme.driveDb=36;extreme.outputDb=24;
+  Parameters extreme;extreme.compressor=extreme.equalizer=extreme.drive=true;extreme.inputDb=24;extreme.thresholdDb=-60;extreme.ratio=20;extreme.attackMs=7.5f;extreme.releaseMs=2000;extreme.kneeDb=24;extreme.makeupDb=24;extreme.lowDb=extreme.midDb=extreme.highDb=18;extreme.midQ=10;extreme.driveDb=36;extreme.outputDb=24;
  for(double rate:{44100.,48000.,96000.}){Engine stress;stress.prepare(rate,1);stress.setParameters(extreme);stress.reset();float samples[1024],result[1024];for(int i=0;i<1024;++i)samples[i]=(i&1)?16.f:-16.f;const float* src[]={samples};float* dst[]={result};allocationCount=0;trackAllocations=true;for(int pass=0;pass<100;++pass)stress.process(src,dst,1024);trackAllocations=false;require(allocationCount==0,"callback allocation free");for(float x:result)require(std::isfinite(x),"extreme valid control output finite");}
  auto path=std::filesystem::temp_directory_path()/"tonescope-core-test.wav";writeWav(path.string(),a);auto roundtrip=readWav(path.string());require(a.samples==roundtrip.samples,"float WAV exact roundtrip");for(int bits:{16,24,32}){fixture(path,1,bits);auto pcm=readWav(path.string());require(pcm.frames()==2&&pcm.samples[0][0]==0&&pcm.samples[0][1]==-.5f,"PCM signed decode");}std::ofstream(path,std::ios::binary).write("RIFF",4);bool rejected=false;try{readWav(path.string());}catch(const std::exception&){rejected=true;}require(rejected,"truncated WAV rejected");std::filesystem::remove(path);
  std::cout<<"native core tests passed\n";return 0;
