@@ -1,6 +1,6 @@
 # Measurement accuracy evidence
 
-Results from commit `97fc321` (clean tree, Windows, MSVC Release, pinned CMake and Faust 2.88.0). Raw WAVs, logs and JSON stay in ignored `artifacts/`; this page keeps the per-check values, tolerances and commands to reproduce them. These are software checks only. They say nothing about audio hardware, perceived loudness or true peak.
+Results from commit `97fc321`, rerun unchanged at `63cabf2` with session migration (clean tree, Windows, MSVC Release, pinned CMake and Faust 2.88.0). Raw WAVs, logs and JSON stay in ignored `artifacts/`; this page keeps the per-check values, tolerances and commands to reproduce them. These are software checks only. They say nothing about audio hardware, perceived loudness or true peak.
 
 ## Reproduce
 
@@ -12,6 +12,7 @@ python evals/run.py --suite integration --cli $cli --output artifacts/eval/integ
 ./scripts/test-streamed-meters.ps1 -BuildRoot build/windows-dev        # desktop, hardware-free
 python scripts/test-delay-mutation.py --build-dir build/windows-dev    # rebuilds the CLI three times
 python scripts/calibrate-compressor-timing.py --check                  # timing map matches its calibration
+./scripts/test-session-migration.ps1 -BuildRoot build/windows-dev     # legacy sessions through the desktop UI
 ```
 
 Values below are in each case's `metrics.json` (`evals/run.py`), `artifacts/streamed-meters/metrics.json` and `artifacts/delay-mutation/evidence.json`.
