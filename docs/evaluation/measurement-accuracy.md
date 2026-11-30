@@ -1,6 +1,6 @@
 # Measurement accuracy evidence
 
-Results from commit `53370af` (clean tree, Windows, MSVC Release, pinned CMake and Faust 2.88.0). Raw WAVs, logs and JSON stay in ignored `artifacts/`; this page keeps the per-check values, tolerances and commands to reproduce them. These are software checks only. They say nothing about audio hardware, perceived loudness or true peak.
+Results from commit `97fc321` (clean tree, Windows, MSVC Release, pinned CMake and Faust 2.88.0). Raw WAVs, logs and JSON stay in ignored `artifacts/`; this page keeps the per-check values, tolerances and commands to reproduce them. These are software checks only. They say nothing about audio hardware, perceived loudness or true peak.
 
 ## Reproduce
 
