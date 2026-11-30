@@ -1,12 +1,22 @@
-"""Frozen harshness edit and descriptive measurements for the study."""
+"""Frozen harshness-study arms and descriptive measurements.
+
+Every trial compares the starting tone with one edit arm. The positive control
+is a fixed post-drive cutoff change chosen by the study authors: it checks
+that listeners and the ballot can detect a harshness reduction, and says
+nothing about ToneScope. The musician arm renders sessions a musician saved in
+ToneScope while completing the "reduce harshness, preserve attack" task; only
+that arm can support a claim about the product.
+"""
 
 import math
 from statistics import median
 
-HARSHNESS_CONDITION = "post-drive-tone-cut-v1"
+STUDY_CONDITION = "harshness-study-v2"
+POSITIVE_CONTROL_ARM = "positive-control"
+MUSICIAN_ARM = "tonescope-musician"
+PRODUCT_ARMS = (MUSICIAN_ARM,)
 START_SETTINGS = {"drive": True, "driveDb": 18, "oversampling": 4, "toneHz": 9000}
-EDIT_SETTINGS = {**START_SETTINGS, "toneHz": 4500}
-HARSHNESS_WINDOWS = (("early", 0), ("late", 8))
+EDIT_SETTINGS = {**START_SETTINGS, "toneHz": 4500}  # positive control, frozen as post-drive-tone-cut-v1
 
 
 def power_db_ratio(energy, reference):

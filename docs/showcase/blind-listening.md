@@ -1,35 +1,69 @@
-# Blind guitar listening
+# Blind harshness listening study
 
-Run the frozen `post-drive-tone-cut-v1` condition for the harshness metric. Both tones use 18 dB of drive at 4× oversampling. The start uses a bright 9 kHz post-drive low-pass cutoff. The edit changes only that cutoff to 4.5 kHz to reduce upper-mid energy while retaining the rest of the drive settings. Human judgments determine whether the starting tone sounds harsher and the edit preserves pick attack.
+Condition `harshness-study-v2`. Every trial plays an 8-second starting tone and one edit of it, level-matched, as clips A and B. The listener answers which clip is less harsh and which has the clearer pick attack. A judgment is a **win** when the edit is chosen as less harsh and its attack is preferred or tied. The target is that at least 75% of judgments are wins.
 
-The condition uses the 0–8 and 8–16 second passages of each public Guitar-TECHS recording `P3/music_11` and `P3/music_08`. These are the four existing showcase spans rendered with the same comparison on every passage. The available licensed project archive contains one guitarist, P3. A claim across guitarists needs more players and recordings.
+Measured design inputs and the current numbers are in [listening-evidence.md](listening-evidence.md).
 
-## Prepare and run
+## Arms
 
-Generate passing renders with the existing showcase renderer and archive. Use a fresh output directory for each run. The original [showcase](README.md) remains the dry/processed demonstration and has its own study condition. Keep those ballots separate from this edit study. Choose the participant count and a stopping rule in advance. Record them with the private study key.
+- **Starting tone** (all trials): 18 dB drive at 4× oversampling with a 9 kHz post-drive low-pass cutoff.
+- **`tonescope-musician` (product arm).** A guitarist opens the starting session for each recording in ToneScope. They carry out the qualification task "reduce harshness, preserve attack" ([qualification protocol](../../qualification/README.md)) and save the session. The renderer plays back exactly that saved session. Only this arm can support a claim about ToneScope. The assistant cannot make this edit: its offline rules path abstains on harshness requests, and the live model path is unfunded and outside this study.
+- **`positive-control`.** The study authors fixed the cutoff change from 9 kHz to 4.5 kHz (`post-drive-tone-cut-v1`). It checks that listeners, playback and ballot can detect a harshness reduction. It says nothing about ToneScope and can never qualify the target.
+
+## Stimuli
+
+[`evals/datasets/listening-stimuli.json`](../../evals/datasets/listening-stimuli.json) freezes 12 recordings from four players. Each gets one excerpt at seconds 4–12. All sources are CC BY 4.0 on Zenodo, with exact hashes. The manifest records how they were selected.
+
+- Guitar-TECHS P3 musical excerpts.
+- Guitar-TECHS P1 and P2 scale recordings, because that dataset publishes musical excerpts only for P3.
+- The Five guitar dataset: one performer on three electric guitars.
+
+These are public stimuli, not a holdout. A result covers these 12 excerpts and the listener population sampled. It does not cover guitar playing in general.
+
+## Level matching
+
+Each edit is matched to its starting tone by ITU-R BS.1770-4 gated integrated loudness (LUFS, implemented in `evals/loudness.py`). All clips of an excerpt then share one headroom gain, so the sample peak stays at or below 0.95 full scale.
+
+LUFS was chosen over RMS because a high-cut removes energy that RMS counts equally at every frequency. RMS matching would then raise the edit's low mids and make it louder to the ear, which biases "less harsh" answers. K-weighting approximates the ear's frequency dependence, so it removes most of that bias. It is still a model of perceived loudness, not a measurement of it.
+
+`prepare` re-measures the actual PCM16 audition files and rejects any pair more than 0.05 LU apart. Both the loudness gap and the RMS gap are reported. The original dry/processed showcase stays RMS-matched so its frozen bytes do not change; it is a demonstration, not this study.
+
+## Analysis and sample size
+
+Listeners are the independent units. Each listener's win fraction per arm is the mean over their 12 judgments for that arm, and judgments within a listener are allowed to correlate. The bound is a one-sided 95% lower confidence bound on the mean listener win fraction. It uses Hall's (1992) skewness-corrected t statistic, inverted in closed form (`evals/listening_power.py`). The plain t bound was rejected: simulation shows it over-claims (6–10% false claims at a nominal 5%) because win fractions bunch near 1. Hoeffding's bound is also reported. It is valid without assumptions but would need 150 listeners.
+
+`python evals/listening_power.py` simulates listener and excerpt random effects on the logit scale. It solves for the stated true win rate exactly and records power and false-claim rate.
+
+**Planned sample:** **32 complete listeners**, each judging all 12 excerpts per arm. That is 384 judgments per arm, or 24 trials per listener when both arms run. This size gives at least 80% power to show a lower bound above 75% when the true rate is 85%, under the highest heterogeneity simulated (listener SD 1.5, excerpt SD 1.0 on the logit scale). It holds the false-claim rate within Monte Carlo error of 5%.
+
+Recruit until 32 complete ballots are admitted. Do not look at results before then and do not stop early. Report every non-completion.
+
+A run with fewer listeners is a **formative pilot**. That includes the earlier eight-listener plan, which has 34–60% power and a 7% false-claim rate. `grade` labels such a run `formative_pilot` and returns `target_met: null`. Use it to find playback, wording or stimulus problems. It cannot qualify the target, even if every judgment is a win.
+
+## Run
 
 ```powershell
-python scripts/build-showcase.py --archive .tools/public-corpus/P3_music.zip --cli build/windows-dev/tonescope_cli_artefacts/Release/tonescope_cli.exe --harshness-study --output artifacts/harshness-study-render
-python scripts/blind-listening.py prepare --showcase artifacts/harshness-study-render --output artifacts/blind-listening --listeners 8
-python scripts/blind-listening.py grade --key artifacts/blind-listening/private-key.json
+python scripts/listening-study.py acquire --corpus .tools/public-corpus
+python scripts/listening-study.py extract --corpus .tools/public-corpus --output artifacts/listening/sources
+python scripts/listening-study.py start-sessions --sources artifacts/listening/sources --output artifacts/listening/start-sessions
+# Musicians edit in ToneScope from these sessions and save <recording id>.json into artifacts/listening/musician-sessions.
+python scripts/listening-study.py render --sources artifacts/listening/sources --cli build/windows-dev/tonescope_cli_artefacts/Release/tonescope_cli.exe --musician-sessions artifacts/listening/musician-sessions --output artifacts/listening/render
+python scripts/blind-listening.py prepare --showcase artifacts/listening/render --output artifacts/listening/blind --listeners 32
+python scripts/blind-listening.py grade --key artifacts/listening/blind/private-key.json path/to/ballot-*.json
 ```
 
-Preparation checks each audition file's showcase hash, stereo PCM16 format, 48 kHz sample rate, eight-second length and nonzero signal. It measures the root mean square (RMS) across samples and channels in the actual audition files. The maximum allowed absolute RMS gap is 0.05 dB. The sample peak must stay at or below the PCM16 rounding of 0.95 full scale. These are digital checks. Perceived loudness can still differ.
+- **Acquisition.** It downloads only the allowlisted Zenodo files and checks the published MD5 and the frozen SHA-256 of each.
+- **Render.** It records the CLI build, every render manifest, the session hashes, the loudness gains and diagnostics: sampled 2–5 kHz power and attack-window energy, which describe the audio and do not score ballots. Without `--musician-sessions` it renders only the positive control and the product arm stays pending.
+- **Participants.** Each consenting listener gets only their folder under `participants`. Trial order is freshly shuffled, and the edit is on side A for half the trials. File names and prompts show only the trial number and A/B. Use one device and a fixed playback level throughout. Keep participants and organizers from sharing clip identities or interim results. Keep `private-key.json`, the render and the musicians' identities with the organizer.
 
-The render report records both settings, source spans, graph and audio hashes, 32-sample alignment, and the RMS gain and headroom applied to the playback files. Its diagnostics use the encoded playback audio. The band diagnostic samples 2–5 kHz power at 100 Hz spacing in 50 ms Hann windows every 250 ms. For attack diagnostics, the input DI supplies up to eight well-spaced energy rises per excerpt. The report gives offsets, changes in the first 15 ms of energy, and changes in the ratio of that energy to the following 45 ms. These energy rises can include events other than picked notes. The diagnostics describe the audio and have no role in scoring ballots.
+## Grading
 
-Keep `private-key.json`, the preparation report and the labeled render with the organizer. Give each consenting listener only their assigned folder under `participants`, including the recording notice. The runner draws a fresh trial order and puts the edit on side A for two of the four trials. The other two use side B. Every excerpt has equal probability of appearing in each position and on each side. The private report shows realized counts, which can vary across participants. WAV filenames and ballot prompts use only trial number and A/B labels.
+Pass only ballots from distinct consenting listeners who finished the protocol. The grader checks codes, completeness, duplicates and valid choices; it cannot tell whether a vote is genuine. For each arm it reports judgments, wins, the mean listener fraction, the Hall and Hoeffding bounds, and the stage. It also breaks results down by excerpt, player and recording.
 
-Open the assigned `index.html` locally. Use one device and fixed playback level throughout. Play both clips, then answer both questions. Switch sides to replay from the start. The page exports a JSON ballot with the assigned code and four answers. Ask each listener to save their ballot before closing the page. Keep participation voluntary. Record playback conditions and any deviations under the assigned code, and record non-completions separately. Keep participants and organizers from sharing clip identities or interim results during collection.
+`target_met` is true only when all of these hold:
 
-## Grade after collection
+- the arm is the product arm;
+- at least 32 listeners are admitted;
+- the Hall lower bound exceeds 0.75.
 
-Check that each submitted file came from a distinct consenting listener who used the assigned folder and completed the protocol. The grader checks assigned codes, completeness, duplicates and valid choices. It cannot establish that votes are genuine. Pass only verified ballots and keep test ballots outside the study data.
-
-```powershell
-python scripts/blind-listening.py grade --key artifacts/blind-listening/private-key.json path/to/ballot-one.json path/to/ballot-two.json
-```
-
-A judgment wins when the edited tone is chosen as less harsh and its pick attack is preferred or tied. No audible difference in harshness counts as a non-win. A preference for the starting tone's pick attack also counts as a non-win. Every judgment in each admitted ballot enters the denominator. The observed target is at least 75%. With zero ballots the score, target result and interval are null.
-
-The report gives judgments and wins by excerpt, player and recording. It reports a two-sided 95% Hoeffding interval on the mean of independent listener win fractions, clipped to 0–1. Each complete listener contributes four judgments and has equal weight. The half-width is `sqrt(log(40) / (2 * listener_count))`. This conservative bound allows judgments within a listener to depend on each other and stays wide for a small pilot. It describes uncertainty over listeners for the fixed examples under the independence assumption. The observed threshold and the interval answer separate questions. Report the interval, completed and assigned listener counts, corpus coverage, and departures from the protocol alongside any result.
+If the positive control fails to show a reduction, the study is not sensitive enough and a product-arm null result says nothing. Report the bounds, admitted and assigned listener counts, coverage, and any departure from this protocol with every result.

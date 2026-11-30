@@ -16,8 +16,6 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "evals"))
-from listening_conditions import (EDIT_SETTINGS, HARSHNESS_CONDITION, HARSHNESS_WINDOWS,
-                                  START_SETTINGS, diagnostics)
 from oracles import flatten, read_wav, rms, sha256
 from public_corpus import MANIFEST, safe_listing, verify_archive, write_json
 from run import Runner
@@ -97,14 +95,8 @@ def build(args):
               "script_sha256": sha256(__file__), "corpus_manifest_sha256": sha256(MANIFEST),
               "evaluation_source_sha256": {name: sha256(ROOT / "evals" / name) for name in ("run.py", "numeric.py", "oracles.py", "gates.json", "public_corpus.py")},
               "classification": frozen["classification"], "examples": []}
-    harshness = getattr(args, "harshness_study", False)
     notice = frozen["attribution"] + "\nSource: " + frozen["source_url"] + "\nLicense: " + frozen["license_url"]
-    if harshness:
-        report["condition"] = HARSHNESS_CONDITION
-        report["condition_source_sha256"] = sha256(ROOT / "evals/listening_conditions.py")
-        notice += "\nChanges: two eight-second excerpts per original; 18 dB drive at 4x, compared at 9 kHz and 4.5 kHz tone cutoffs; RMS-matched PCM16 audition copies.\n"
-    else:
-        notice += "\nChanges: two eight-second excerpts per original; ToneScope compression or drive; separate RMS-matched PCM16 audition copies with shared headroom. Raw float32 renders remain unchanged. No endorsement, holdout, or listening qualification.\n"
+    notice += "\nChanges: two eight-second excerpts per original; ToneScope compression or drive; separate RMS-matched PCM16 audition copies with shared headroom. Raw float32 renders remain unchanged. No endorsement, holdout, or listening qualification.\n"
     (out / "NOTICE.txt").write_text(notice, encoding="utf-8")
     with zipfile.ZipFile(args.archive) as archive:
         safe_listing(archive, frozen["maximum_uncompressed_bytes"])
@@ -117,41 +109,6 @@ def build(args):
             rate, channels = read_wav(original)
             if (rate, len(channels), len(channels[0])) != (item["sample_rate_hz"], item["channels"], item["frames"]):
                 raise ValueError("frozen member dimensions mismatch")
-            if harshness:
-                for variant, start in HARSHNESS_WINDOWS:
-                    name = f"di-{index}-{variant}"
-                    first, last = start * rate, (start + 8) * rate
-                    selections, manifests = {}, {}
-                    for arm, settings in (("start", START_SETTINGS), ("edit", EDIT_SETTINGS)):
-                        config, raw = out / f"{name}-{arm}.json", out / f"{name}-{arm}-raw.wav"
-                        write_json(config, {"schema_version": 1, "parameters": settings,
-                                            "source_sha256": item["sha256"]})
-                        manifest = command("render", "--source", original, "--out", raw, "--session", config,
-                                           "--start", first, "--end", last)
-                        raw_rate, selection = read_wav(raw)
-                        if (raw_rate != rate or len(selection) != len(channels)
-                                or any(len(c) != last - first for c in selection)
-                                or manifest["source_sha256"] != item["sha256"]
-                                or manifest["artifact_sha256"] != sha256(raw)
-                                or manifest["selection_samples"] != [first, last]
-                                or manifest["oversampling"] != 4
-                                or manifest["latency_samples"] != 32 or manifest["alignment_samples"] != 32):
-                            raise ValueError(f"{name}-{arm}: render provenance or alignment mismatch")
-                        selections[arm], manifests[arm] = selection, manifest
-                    start_pcm, edit_pcm, gains = matched_audition(selections["start"], selections["edit"])
-                    pcm16(out / f"{name}-start.wav", start_pcm, rate)
-                    pcm16(out / f"{name}-edit.wav", edit_pcm, rate)
-                    measured_start = read_wav(out / f"{name}-start.wav")[1]
-                    measured_edit = read_wav(out / f"{name}-edit.wav")[1]
-                    report["examples"].append({
-                        "name": name, "member": item["member"], "performance_group": item["performance_group"],
-                        "source_seconds": [start, start + 8], "start_parameters": START_SETTINGS,
-                        "edit_parameters": EDIT_SETTINGS, "render_manifests": manifests,
-                        "edit_rms_match_db": gains["wet_rms_match_db"],
-                        "shared_headroom_db": gains["shared_headroom_db"],
-                        "diagnostics": diagnostics([c[first:last] for c in channels], measured_start, measured_edit, rate),
-                    })
-                continue
             for variant, start, parameters in (
                 ("compressor", 0, {"compressor": True, "thresholdDb": -30, "ratio": 4, "attackMs": 10, "releaseMs": 150, "kneeDb": 6}),
                 ("drive", 8, {"drive": True, "driveDb": 18, "oversampling": 4, "toneHz": 5000})):
@@ -199,15 +156,8 @@ def build(args):
     cards = []
     for example in report["examples"]:
         name = example["name"]
-        if harshness:
-            cards.append(f'<section><h2>{name}</h2><p>{html.escape(example["member"])} · seconds {example["source_seconds"]}</p><p>Starting tone</p><audio controls preload="none" src="{name}-start.wav"></audio><p>Edited tone, RMS matched</p><audio controls preload="none" src="{name}-edit.wav"></audio><p>Edit match: {example["edit_rms_match_db"]:.2f} dB; shared headroom: {example["shared_headroom_db"]:.2f} dB.</p><a href="report.json">Render settings and diagnostics</a></section>')
-        else:
-            cards.append(f'<section><h2>{name}</h2><p>{html.escape(example["member"])} · seconds {example["source_seconds"]}</p><p>Dry</p><audio controls preload="none" src="{name}-dry.wav"></audio><p>Processed, RMS matched</p><audio controls preload="none" src="{name}-wet.wav"></audio><p>Wet match: {example["wet_rms_match_db"]:.2f} dB; shared headroom: {example["shared_headroom_db"]:.2f} dB.</p><a href="{name}-raw.wav">Raw analytical render</a></section>')
-    intro = ("Organizer preview of the four tone-cut pairs. Keep this page private during the study. "
-             "The edited tone's RMS is matched to the starting tone." if harshness else
-             "Four attributed DI excerpts. Start at a low playback volume. "
-             "Dry and processed audition copies share headroom; wet RMS is matched to dry.")
-    (out / "index.html").write_text('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ToneScope listening bench</title><style>body{font:18px/1.5 system-ui;background:#111827;color:#e5e7eb;max-width:960px;margin:40px auto;padding:0 24px}a{color:#93c5fd}section{border-top:1px solid #4b5563;padding:20px 0}audio{width:100%}img{width:100%}</style><h1>ToneScope listening bench</h1><p>' + intro + ' RMS matching does not establish equal perceived loudness. Browser players do not provide sample-aligned switching.</p>' + ''.join(cards) + '<h2>Measured behavior</h2><p>These existing numerical checks passed for this binary. Curve uses three settled DC levels. Timing uses a DC step. Oversampling error includes finite filter differences; it is not a universal alias or musical-quality score.</p>' + ''.join(f'<img src="{name}.svg" alt="{title}">' for name, title in (("compressor-curve", "Settled compressor transfer"), ("compressor-timing", "Attack and release gain response"), ("oversampling", "Periodic waveform reference error"))) + '<p><a href="report.json">Settings, measurements and binary identity</a> · <a href="NOTICE.txt">Attribution and transformations</a></p><pre style="white-space:pre-wrap">' + html.escape(notice) + '</pre></html>', encoding="utf-8")
+        cards.append(f'<section><h2>{name}</h2><p>{html.escape(example["member"])} · seconds {example["source_seconds"]}</p><p>Dry</p><audio controls preload="none" src="{name}-dry.wav"></audio><p>Processed, RMS matched</p><audio controls preload="none" src="{name}-wet.wav"></audio><p>Wet match: {example["wet_rms_match_db"]:.2f} dB; shared headroom: {example["shared_headroom_db"]:.2f} dB.</p><a href="{name}-raw.wav">Raw analytical render</a></section>')
+    (out / "index.html").write_text('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ToneScope listening bench</title><style>body{font:18px/1.5 system-ui;background:#111827;color:#e5e7eb;max-width:960px;margin:40px auto;padding:0 24px}a{color:#93c5fd}section{border-top:1px solid #4b5563;padding:20px 0}audio{width:100%}img{width:100%}</style><h1>ToneScope listening bench</h1><p>Four attributed DI excerpts. Start at a low playback volume. Dry and processed audition copies share headroom; wet RMS is matched to dry. RMS matching does not establish equal perceived loudness. Browser players do not provide sample-aligned switching.</p>' + ''.join(cards) + '<h2>Measured behavior</h2><p>These existing numerical checks passed for this binary. Curve uses three settled DC levels. Timing uses a DC step. Oversampling error includes finite filter differences; it is not a universal alias or musical-quality score.</p>' + ''.join(f'<img src="{name}.svg" alt="{title}">' for name, title in (("compressor-curve", "Settled compressor transfer"), ("compressor-timing", "Attack and release gain response"), ("oversampling", "Periodic waveform reference error"))) + '<p><a href="report.json">Settings, measurements and binary identity</a> · <a href="NOTICE.txt">Attribution and transformations</a></p><pre style="white-space:pre-wrap">' + html.escape(notice) + '</pre></html>', encoding="utf-8")
     report["evidence"] = [{"path": str(p.relative_to(out)), "sha256": sha256(p)} for p in sorted(out.rglob("*")) if p.is_file()]
     write_json(out / "report.json", report)
     print(json.dumps({"status": "pass", "output": str(out), "examples": len(report["examples"])}))
@@ -218,8 +168,6 @@ def main():
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--cli", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--harshness-study", action="store_true",
-                        help="render the frozen starting and edited tones for blind listening")
     args = parser.parse_args()
     try:
         build(args)
