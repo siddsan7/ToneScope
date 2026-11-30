@@ -57,7 +57,7 @@ Export observations under Callback observations. Export uses a dedicated
 kind/version-checked JSON publisher with readback and atomic replacement; it does
 not accept the session schema. The native file chooser confirms replacements and
 the source WAV cannot be the report destination. Device identity is included only
-in the explicitly requested local export; review it before sharing. The export also includes compiled source identity and scoped runtime counters (queue-full events, observed starvation/source faults, capture overflows and coalesced device/control fault notifications). It excludes paths, waveform samples, session contents and credentials; counters are process observations, not OS xruns or exhaustive telemetry.
+in the explicitly requested local export; review it before sharing. The export also includes compiled source identity and scoped runtime counters (queue-full events, observed starvation/source faults, capture overflows, coalesced device/control fault notifications, and the JUCE driver xrun and callback overrun counts described in `qualification/README.md`). It excludes paths, waveform samples, session contents and credentials; counters are not exhaustive telemetry, and driver xrun coverage depends on the backend.
 
 Verification uses deterministic injected elapsed times for counts, deadline
 edges, percentile bounds, unknown periods and aggregate/bucket overflow; it also

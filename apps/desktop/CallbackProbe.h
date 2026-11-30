@@ -47,18 +47,18 @@ public:
                 const auto value = static_cast<double>(frames) * 1.e9 / sampleRate;
                 if (std::isfinite(value) && value >= 1 && value < 18446744073709551616.) {
                     periodNs = static_cast<std::uint64_t>(value);
-                    halfPeriodCeilingNs = static_cast<std::uint64_t>(std::ceil(value / 2));
+                    halfPeriodNs = value * 0.5; // Unrounded: std::ceil is a runtime call on MSVC x64.
                 }
             }
         }
         ~Scope() noexcept {
             if (!active) return;
             const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
-            probe.recordActive(elapsed > 0 ? static_cast<std::uint64_t>(elapsed) : 0, periodNs, halfPeriodCeilingNs);
+            probe.recordActive(elapsed > 0 ? static_cast<std::uint64_t>(elapsed) : 0, periodNs, halfPeriodNs);
         }
         Scope(const Scope&)=delete;Scope& operator=(const Scope&)=delete;
     private:
-        CallbackProbe& probe;Clock::time_point start{};std::uint64_t periodNs=0,halfPeriodCeilingNs=0;bool active=false;
+        CallbackProbe& probe;Clock::time_point start{};std::uint64_t periodNs=0;double halfPeriodNs=0;bool active=false;
     };
     void setEnabled(bool value)noexcept{if(value){(void)Clock::now();}enabled.store(value,std::memory_order_relaxed);}
     bool isEnabled()const noexcept{return enabled.load(std::memory_order_relaxed);}
@@ -68,7 +68,7 @@ public:
     // Deterministic injected timing API; same recorder as Scope. Single writer.
     void recordElapsed(std::uint64_t elapsedNs,std::uint64_t nominalPeriodNs) noexcept {
         if (enabled.load(std::memory_order_relaxed))
-            recordActive(elapsedNs, nominalPeriodNs, nominalPeriodNs / 2 + nominalPeriodNs % 2);
+            recordActive(elapsedNs, nominalPeriodNs, static_cast<double>(nominalPeriodNs) * 0.5);
     }
     Snapshot snapshot()const noexcept {
         Snapshot result;result.enabled=isEnabled();
@@ -102,7 +102,7 @@ private:
     std::atomic<bool> enabled{false},aggregateOverflow{false};std::atomic<std::uint64_t> epoch{0},count{0},totalNs{0},maximumNs{0},deadlineMisses{0},unknownPeriods{0},lastPeriodNs{0},minimumPeriodNs{0},maximumPeriodNs{0};std::array<std::atomic<std::uint64_t>,binCount> bins{};
     std::atomic<std::uint64_t> atOrAboveHalfPeriod{0};
     void increment(std::atomic<std::uint64_t>& value)noexcept {const auto old=value.load(std::memory_order_relaxed);if(old==std::numeric_limits<std::uint64_t>::max())aggregateOverflow.store(true,std::memory_order_relaxed);else value.store(old+1,std::memory_order_relaxed);}
-    void recordActive(std::uint64_t elapsed,std::uint64_t period,std::uint64_t halfPeriodCeilingNs)noexcept {
+    void recordActive(std::uint64_t elapsed,std::uint64_t period,double halfPeriodNs)noexcept {
         epoch.fetch_add(1,std::memory_order_acq_rel);increment(count);const auto total=totalNs.load(std::memory_order_relaxed);if(elapsed>std::numeric_limits<std::uint64_t>::max()-total){totalNs.store(std::numeric_limits<std::uint64_t>::max(),std::memory_order_relaxed);aggregateOverflow.store(true,std::memory_order_relaxed);}else totalNs.store(total+elapsed,std::memory_order_relaxed);
         if(elapsed>maximumNs.load(std::memory_order_relaxed))maximumNs.store(elapsed,std::memory_order_relaxed);
         lastPeriodNs.store(period, std::memory_order_relaxed);
@@ -113,7 +113,7 @@ private:
             if (minimum == 0 || period < minimum) minimumPeriodNs.store(period, std::memory_order_relaxed);
             if (period > maximumPeriodNs.load(std::memory_order_relaxed)) maximumPeriodNs.store(period, std::memory_order_relaxed);
             if (elapsed > period) increment(deadlineMisses);
-            if (elapsed >= halfPeriodCeilingNs) increment(atOrAboveHalfPeriod);
+            if (static_cast<double>(elapsed) >= halfPeriodNs) increment(atOrAboveHalfPeriod);
         }
         std::size_t index=0;while(index+1<binCount&&elapsed>binUpperNs(index))++index;increment(bins[index]);epoch.fetch_add(1,std::memory_order_release);
     }

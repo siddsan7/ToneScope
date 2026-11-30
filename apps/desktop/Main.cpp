@@ -443,7 +443,11 @@ private:
         counters->setProperty("capture_overflows",(juce::int64)captureOverflows);
         counters->setProperty("device_control_fault_notifications",(juce::int64)deviceFaultNotifications);
         counters->setProperty("control_queue_full_events",(juce::int64)controlQueueFullEvents);
-        counters->setProperty("scope","Observed events in this app process; message-thread fault notifications may coalesce. Invalid samples reset with the live engine. Not OS xruns or exhaustive fault telemetry.");
+        // Both restart at zero when the device restarts; compare start and end exports.
+        auto* openDevice=devices.getCurrentAudioDevice();const int driverXruns=openDevice?openDevice->getXRunCount():-1;
+        counters->setProperty("driver_reported_xruns",driverXruns<0?juce::var{}:juce::var(driverXruns));
+        counters->setProperty("host_callback_overruns",openDevice?juce::var(juce::jmax(0,devices.getXRunCount()-juce::jmax(0,driverXruns))):juce::var{});
+        counters->setProperty("scope","Observed events in this app process; message-thread fault notifications may coalesce. Invalid samples reset with the live engine. Driver xrun coverage depends on the backend (see qualification/README.md); not exhaustive fault telemetry.");
         detail->setProperty("runtime_observations",juce::var(counters));
         detail->setProperty("graph_sha256",tonescope::session::hashParameters(parameters()));
         if(auto* device=devices.getCurrentAudioDevice()){
