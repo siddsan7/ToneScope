@@ -11,7 +11,7 @@ struct Parameters {
     float driveDb = 6, toneHz = 5000, outputDb = 0;
     bool compressor = false, equalizer = false, drive = false;
     int oversampling = 1; // 1, 2 or 4; change only while stopped, then reset
-    bool multiband = false; // compressor uses three linked RMS detectors
+    bool multiband = false; // compressor uses three linked instantaneous-energy detectors
     float crossoverLowHz = 200, crossoverHighHz = 2000;
     std::array<int, 3> order {0, 1, 2};
 };

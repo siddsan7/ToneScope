@@ -1,9 +1,8 @@
 import("stdfaust.lib");
 declare name "ToneScopeCompressor";
-declare version "0.2.0";
+declare version "0.3.0";
 // Controls are sample-rate signals, already smoothed by the host.
 // State belongs to this graph. No previous/next-state ports are exposed.
-onePole(a) = *(1.0-a) : + ~ *(a);
 ballistics(target, sr, attack, release) = loop ~ _ with {
     loop(previous) = a*previous+(1.0-a)*target with {
         ms = select2(target>previous, release, attack);
@@ -12,7 +11,9 @@ ballistics(target, sr, attack, release) = loop ~ _ with {
 };
 compress(left, right, sr, threshold, ratio, attack, release, knee, makeup) = left*g, right*g, detector, reduction, g with {
     energy = left*left/2.0+right*right/2.0;
-    detector = energy : onePole(exp(-1.0/(0.010*sr)));
+    // Instantaneous linked mean square: no fixed detector window, so the
+    // declared attack/release are the only time constants in the step response.
+    detector = energy;
     over = 10.0*log10(max(detector, 1e-30))-threshold;
     slope = 1.0-1.0/ratio;
     soft = slope*(over+knee/2.0)*(over+knee/2.0)/(2.0*max(knee,1e-30));

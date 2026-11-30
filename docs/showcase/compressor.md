@@ -1,15 +1,15 @@
 # Stateful Faust compressor
 
 The existing compressor now owns its detector and gain-reduction state in Faust.
-Its controls, detector law, numerical gates, and zero declared latency are
-unchanged. This migration demonstrates stateful signal graphs without changing
-the surrounding host or replacing a defined algorithm with different ballistics.
+Its controls, numerical gates, and zero declared latency are unchanged. Graph
+version 0.3.0 removed the fixed 10 ms energy integrator ahead of the knee, so a
+DC step's gain now crosses 63.2% after the declared attack or release time
+(previously 16.3 ms for a 10 ms attack). The plots below predate that change.
 
 ```mermaid
 flowchart LR
   A[Stereo audio] --> B[Mean channel energy]
-  B --> C[10 ms energy detector]
-  C --> D[Level above threshold]
+  B --> D[Level above threshold]
   D --> E[Hard or soft knee]
   E --> F[Attack or release smoothing in dB]
   F --> G[Makeup minus reduction to linear gain]
@@ -18,8 +18,8 @@ flowchart LR
   F --> I[Gain reduction telemetry]
 ```
 
-Read [`compressor.dsp`](../../dsp/faust/compressor.dsp). `onePole` uses Faust
-feedback composition for the detector. `ballistics` feeds the prior reduction
+Read [`compressor.dsp`](../../dsp/faust/compressor.dsp). `ballistics` uses
+Faust feedback composition to feed the prior reduction
 back into the attack/release decision. No prior-state inputs or next-state
 feedback through C++ remain. The graph returns processed stereo audio and
 detector, reduction, and linear-gain telemetry. Telemetry copies never drive

@@ -27,8 +27,8 @@
         "-cn",
         "ToneScopeCompressor"
       ],
-      "sourceSha256": "f0fc179f4b2314b0283fff40721c6fb66b62a39828df9547192d4a9208afc38e",
-      "outputSha256": "445d65f1b9c454ce0167fbe54e0320110148e6819a2e780e7cce65a762531d99"
+      "sourceSha256": "7a6dd2c703df1ecbc239750896243fcfa13c6ab22b3eed2635af25834533c011",
+      "outputSha256": "2a7f74403ed020b3fdad17489c9f0120ef0cc1049e187276c4649ba143890252"
     },
     {
       "source": "dsp/faust/biquad.dsp",

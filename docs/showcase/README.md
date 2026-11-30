@@ -25,7 +25,7 @@ The compressor uses threshold −30 dB, ratio 4:1, attack 10 ms, release 150 ms,
 The plots reuse existing independent checks:
 
 - **Compressor curve:** three settled DC levels, 4:1 hard knee, measured output against the independent transfer formula. Straight segments connect measured points; they are not a dense sweep.
-- **Compressor timing:** a low/high/low DC signal at 48 kHz against the 10 ms energy detector and attack/release reference. The underlying checks also run at 44.1 and 96 kHz.
+- **Compressor timing:** a low/high/low DC signal at 48 kHz against a Python model of the declared recurrence (agreement, not an independent timing oracle; see `DSP-COMP-TIMING-001` for declared timing). The underlying checks also run at 44.1 and 96 kHz.
 - **Oversampling:** 1x/2x/4x periodic waveform error against the converged high-rate reference at three frequencies at 48 kHz. The underlying checks also run at 44.1 and 96 kHz. Error includes finite resampler/tone-filter differences; it is not isolated alias energy or a universal sound-quality score.
 
 `NOTICE.txt` contains Guitar-TECHS attribution, source and CC BY 4.0 links, and explicit transformation notes. Keep it with the audio. See [the corpus protocol](../evaluation/public-corpus.md).

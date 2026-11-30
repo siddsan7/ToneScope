@@ -1,8 +1,11 @@
 """Independent transfer-function and detector convention references.
 
 EQ uses bilinear transforms of analog transfer functions, rather than product
-biquad state/coefficient code. Compressor convention: 10 ms energy detector,
-then attack/release exponential averaging of desired gain reduction in dB.
+biquad state/coefficient code. compressor_reference is NOT independent: it
+re-implements the declared product recurrence (instantaneous linked mean
+square, then attack/release exponential averaging of desired reduction in dB)
+and is only used for the implementation-agreement check. Declared timing is
+checked separately against attackMs/releaseMs in run.compressor_declared_timing.
 """
 import cmath
 import math
@@ -35,11 +38,10 @@ def tone_transfer(input_samples, output_samples, frequency, rate):
 
 
 def compressor_reference(samples, rate, threshold=-18, ratio=4, knee=6, attack_ms=10, release_ms=150):
-    energy, reduction = 0., 0.
-    detector_decay = math.exp(-1/(.010*rate))
+    reduction = 0.
     output = []
     for sample in samples:
-        energy = sample*sample + detector_decay*(energy-sample*sample)
+        energy = sample*sample
         desired = -compressor_gain_db(10*math.log10(max(energy,1e-30)),threshold,ratio,knee)
         duration = attack_ms if desired > reduction else release_ms
         reduction = desired + math.exp(-1000/(duration*rate))*(reduction-desired)

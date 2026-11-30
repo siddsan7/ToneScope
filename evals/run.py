@@ -206,10 +206,71 @@ class Runner:
         write_json(folder / "metrics.json", metrics)
         return metrics
 
-    def compressor_timing(self, folder):
+    TIMING_CASES = [(str(rate), rate, 10, 150) for rate in (44100, 48000, 96000)]
+    TIMING_CASES += [("fast-48000", 48000, .1, 10), ("slow-8000", 8000, 100, 2000)]
+
+    def compressor_declared_timing(self, folder):
+        # Black-box oracle: a DC step's dB gain must pass 63.2% of the way
+        # between the two independent static-curve gains after the declared
+        # attackMs/releaseMs. Only the static curve and the definition of a
+        # time constant are used; no product recurrence or coefficient code.
+        # Elapsed time counts samples after the first sample at the new level,
+        # so a one-sample convention difference stays inside the 2-sample floor.
+        metrics, failures = {}, []
+        threshold, ratio, knee = -18, 4, 6
+        for name, rate, attack_ms, release_ms in self.TIMING_CASES:
+            settle = rate // 2
+            high = max(settle, math.ceil(8 * attack_ms * rate / 1000))
+            low = max(settle, math.ceil(8 * release_ms * rate / 1000))
+            samples = [[.02] * settle + [.5] * high + [.02] * low]
+            params = {"compressor": True, "thresholdDb": threshold, "ratio": ratio, "kneeDb": knee,
+                      "attackMs": attack_ms, "releaseMs": release_ms}
+            if rate == 8000:
+                params["toneHz"] = 3200
+            target = f"declared-{name}.wav"
+            actual = self.render(folder, samples, params, output=target, rate=rate)
+            source = read_wav(folder / (Path(target).stem + "-input.wav"))[1][0]
+            if len(actual) != 1 or len(actual[0]) != len(source):
+                raise AssertionError("compressor timing render changed sample count or channels")
+            gain = [20 * math.log10(y / x) for y, x in zip(actual[0], source)]
+            static = {level: compressor_gain_db(20 * math.log10(source[index]), threshold, ratio, knee)
+                      for level, index in (("low", 0), ("high", settle))}
+            transitions = {}
+            for transition, start, end, before, after, declared_ms in (
+                    ("attack", settle, settle + high, "low", "high", attack_ms),
+                    ("release", settle + high, len(source), "high", "low", release_ms)):
+                g0, g1 = static[before], static[after]
+                target_gain = g0 + (g1 - g0) * (1 - math.exp(-1))
+                direction = 1 if g1 > g0 else -1
+                measured = next(i for i, v in enumerate(gain[start:end]) if direction * (v - target_gain) >= 0)
+                declared = declared_ms * rate / 1000
+                allowed = max(GATES["compressor_timing_samples"], GATES["compressor_timing_relative"] * declared)
+                settled_error = gain[end - 1] - g1
+                transitions[transition] = {
+                    "declared_ms": declared_ms, "declared_samples": declared, "measured_samples": measured,
+                    "measured_ms": measured * 1000 / rate, "error_samples": measured - declared,
+                    "allowed_samples": allowed, "start_gain_db": g0, "settled_gain_db": g1,
+                    "target_gain_db": target_gain, "plateau_end_error_db": settled_error,
+                    "input_interval": [start, end], "pass": abs(measured - declared) <= allowed
+                                                            and abs(settled_error) <= GATES["compressor_db"]}
+                if not transitions[transition]["pass"]:
+                    failures.append(f"{name}/{transition}: crossed at {measured * 1000 / rate:.3f} ms, "
+                                    f"declared {declared_ms} ms +/- {allowed * 1000 / rate:.3f} ms, "
+                                    f"plateau end {settled_error:+.4f} dB from static curve")
+            metrics[name] = {"sample_rate_hz": rate, "parameters": params, "frames": len(source),
+                             "transitions": transitions}
+        write_json(folder / "metrics.json", metrics)
+        if failures:
+            raise AssertionError("compressor timing differs from declared settings: " + "; ".join(failures))
+        return metrics
+
+    def compressor_agreement(self, folder):
+        # Implementation agreement, not a timing oracle: compressor_reference
+        # re-implements the declared product recurrence step for step, so this
+        # only shows that the native build and the Python model agree.
         metrics = {}
-        cases = [(str(rate), rate, 10, 150, .5) for rate in (44100, 48000, 96000)]
-        cases += [("fast-48000", 48000, .1, 10, .5), ("slow-8000", 8000, 100, 2000, 10)]
+        cases = [(name, rate, attack, release, 10 if rate == 8000 else .5)
+                 for name, rate, attack, release in self.TIMING_CASES]
         for name, rate, attack_ms, release_ms, recovery_seconds in cases:
             # Keep the original half-second plateaus. Allow five time
             # constants of recovery for the new 2-second release case.
@@ -512,7 +573,8 @@ class Runner:
             self.case("DSP-GAIN-001", ["CMP-GAIN"], ["TS-007"], self.gain)
             self.case("DSP-COMP-STATIC-001", ["DSP-COMP"], ["TS-004"], self.compressor)
             self.case("DSP-EQ-TRANSFER-001", ["DSP-EQ"], ["TS-004"], self.eq)
-            self.case("DSP-COMP-TIMING-001", ["DSP-COMP"], ["TS-004"], self.compressor_timing)
+            self.case("DSP-COMP-TIMING-001", ["DSP-COMP"], ["TS-004"], self.compressor_declared_timing)
+            self.case("DSP-COMP-AGREEMENT-001", ["DSP-COMP"], ["TS-004"], self.compressor_agreement)
             self.case("DSP-DOMAIN-CHANNEL-001", ["CMP-PHASE", "IO-LIMIT"], ["TS-001", "TS-007"], self.channels_and_domain)
             self.case("DSP-XOVER-COMPLEX-001", ["DSP-XOVER"], ["TS-010"], self.crossover)
             self.case("DSP-ALIAS-CONVERGENCE-001", ["DSP-DRIVE", "GRAPH-LATENCY"], ["TS-004", "TS-010"], self.alias)

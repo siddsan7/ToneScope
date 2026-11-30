@@ -27,15 +27,13 @@ std::array<float, 2> tick(Engine& engine, float left, float right) {
     return output;
 }
 
-// Independent scalar contract: linked mean-square energy, a 10 ms detector,
-// a quadratic knee, and attack/release smoothing of reduction in dB.
+// Independent scalar contract: instantaneous linked mean-square energy, a
+// quadratic knee, and attack/release smoothing of reduction in dB.
 // This uses only the public Engine API and no generated or host DSP helpers.
 struct Reference {
     double energy = 0, reduction = 0;
     double step(float left, float right, double rate, const Parameters& p) {
-        const double detectorPole = std::exp(-1.0 / (0.010 * rate));
-        energy = detectorPole * energy + (1.0 - detectorPole) *
-            (double(left) * left + double(right) * right) / 2.0;
+        energy = (double(left) * left + double(right) * right) / 2.0;
         const double over = 10.0 * std::log10(std::max(energy, 1e-30)) - p.thresholdDb;
         const double slope = 1.0 - 1.0 / p.ratio;
         double desired = 0;

@@ -117,15 +117,14 @@ void passageDynamicsTests() {
 }
 void faustStageTests() {
  // Independent scalar compressor definition, including soft-knee boundaries,
- // detector decay, attack/release switching and ratio-one identity.
+ // instantaneous detector, attack/release switching and ratio-one identity.
  for(double sr:{44100.,48000.,96000.})for(double knee:{0.,6.,24.})for(double ratio:{1.,4.,20.}) {
   detail::Compressor compressor;compressor.prepare(sr);
   double referenceDetector=0,referenceReduction=0;
   for(int n=0;n<6000;++n) {
    const double level=n<2000?.02:n<4000?.8:0.;
    const double energy=level*level,threshold=-24.,attack=.1,release=100.;
-   const double c=std::exp(-1/(.010*sr));
-   referenceDetector=c*referenceDetector+(1-c)*energy;
+   referenceDetector=energy;
    const double over=10*std::log10(std::max(referenceDetector,1e-30))-threshold,slope=1-1/ratio;
    double target=0;
    if(knee>0&&over>-knee/2&&over<knee/2)target=slope*(over+knee/2)*(over+knee/2)/(2*knee);
@@ -135,7 +134,7 @@ void faustStageTests() {
    const auto audio=compressor.tick(level,level,sr,threshold,ratio,attack,release,knee,0);
    const double actual=compressor.gain;
    require(near(audio[0],level*actual,2e-14)&&audio[0]==audio[1],"Faust graph applies shared stereo gain");
-   require(near(compressor.detector,referenceDetector,2e-13),"Faust RMS detector matches independent recurrence");
+   require(near(compressor.detector,referenceDetector,2e-13),"Faust instantaneous detector matches independent energy");
    require(near(compressor.reduction,referenceReduction,2e-10),"Faust soft knee and ballistics match independent recurrence");
    require(near(actual,std::pow(10.,-referenceReduction/20),2e-11),"Faust compressor gain matches independent recurrence");
    if(ratio==1)require(actual==1,"Faust ratio-one exact identity");
@@ -260,7 +259,7 @@ int main(){try {
  faustStageTests();
  microscopeTests();
  Parameters p;std::string error;require(validate(p,48000,error),"defaults valid");p.ratio=std::numeric_limits<float>::quiet_NaN();require(!validate(p,48000,error),"NaN rejected");p={};p.order={0,0,2};require(!validate(p,48000,error),"duplicate stage rejected");p={};p.midHz=20000;require(!validate(p,44100,error),"Nyquist parameter rejected");
- auto a=sine();p={};auto unity=render(a,p,17);require(unity.samples==a.samples,"unity identity");p.compressor=true;p.ratio=1;require(render(a,p,257).samples==a.samples,"ratio one identity");p.ratio=4;p.thresholdDb=-18;p.releaseMs=150;auto compressed=render(a,p,1);require(compressed.samples==render(a,p,257).samples,"block invariance");auto measurement=compare(a,compressed,72000,96000,false);require(measurement.valid,"compressor comparison");double gr=20*std::log10(measurement.dryRms/measurement.wetRms);require(gr>6.6&&gr<6.9,"linked RMS steady compressor oracle");require(compressed.samples[0][90001]==-compressed.samples[1][90001],"stereo link preserves polarity");
+ auto a=sine();p={};auto unity=render(a,p,17);require(unity.samples==a.samples,"unity identity");p.compressor=true;p.ratio=1;require(render(a,p,257).samples==a.samples,"ratio one identity");p.ratio=4;p.thresholdDb=-18;p.releaseMs=150;auto compressed=render(a,p,1);require(compressed.samples==render(a,p,257).samples,"block invariance");auto level=a;for(auto& n:level.samples[0])n=.5f;for(auto& n:level.samples[1])n=-.5f;auto settled=render(level,p,257);auto measurement=compare(level,settled,72000,96000,false);require(measurement.valid,"compressor comparison");double gr=20*std::log10(measurement.dryRms/measurement.wetRms),over=20*std::log10(.5)+18;require(near(gr,(1-1/4.)*over,.01),"linked steady compressor matches static curve");require(compressed.samples[0][90001]==-compressed.samples[1][90001],"stereo link preserves polarity");
  p={};p.equalizer=true;p.midDb=6;auto eq=render(a,p);measurement=compare(a,eq,72000,96000,false);require(near(20*std::log10(measurement.wetRms/measurement.dryRms),6,.04),"bell center gain");
  p={};p.drive=true;auto drive=render(a,p);require(drive.samples==render(a,p,63).samples,"drive block invariance");for(auto& ch:drive.samples)for(float x:ch)require(std::isfinite(x)&&std::abs(x)<2,"drive finite bounded");
  auto louder=a;for(auto& ch:louder.samples)for(float& x:ch)x*=2;auto cmp=compare(a,louder,0,a.frames(),true);require(cmp.valid&&near(cmp.gain,.5,1e-12)&&cmp.residualRms<1e-12,"RMS match gain oracle");for(auto& ch:louder.samples)for(float& x:ch)x*=100;cmp=compare(a,louder,0,a.frames(),true);require(cmp.valid&&cmp.gainCapped&&near(cmp.gain,std::pow(10.,-.6),1e-12),"RMS match cap");auto silence=a;for(auto& ch:silence.samples)for(float& x:ch)x=0;require(!compare(silence,silence,0,silence.frames(),true).valid,"silence match invalid");require(compare(silence,silence,0,silence.frames(),false).valid,"silence raw valid");

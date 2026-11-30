@@ -18,7 +18,7 @@ The generator needs an existing native CLI; build instructions follow below. It 
 
 - **Measure the change.** Aligned comparison, residuals, actual gain reduction, and frozen RMS match expose what the controls did. Independent curve, timing, transfer, and oversampling references check defined numerical behavior.
 - **Keep audio predictable.** C++20 hosts Faust DSP, control smoothing, crossover and resampling. The callback avoids allocation, locks, filesystem access, UI, logging, and networking. Bounded streaming reconstructs source history for selected renders.
-- **Give Faust ownership of state.** The [linked RMS compressor](docs/showcase/compressor.md) owns detection, attack/release state, and stereo gain application in a persistent Faust graph. C++ supplies smoothed controls and routing. Existing independent numerical gates still define its behavior.
+- **Give Faust ownership of state.** The [linked stereo compressor](docs/showcase/compressor.md) owns detection, attack/release state, and stereo gain application in a persistent Faust graph. C++ supplies smoothed controls and routing. Existing independent numerical gates still define its behavior.
 - **Keep suggestions reviewable.** The optional assistant uses native measurements and rendered previews. Apply is explicit and undoable. Offline level rules provide the current baseline; paid model evaluation remains future work.
 
 A bundled React/shadcn interface presents the microscope inside JUCE. Implemented features include persistent dry capture/recovery, 1x/2x/4x drive, phase-compensated multiband compression, same-band audition, desktop transport, and private development packaging.
