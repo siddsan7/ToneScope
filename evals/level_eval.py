@@ -18,7 +18,7 @@ import time
 
 from ai import clustered_interval
 from level_audio import grade_audio, measure_audio
-from level_tasks import ARMS, MODEL_ARMS, ROOT, canonical_hash, fixture_samples, load_corpus, strict_json
+from level_tasks import ARMS, MODEL_ARMS, ROOT, canonical_hash, fixture_samples, load_named, strict_json
 from oracles import sha256, write_float_wav
 from provenance import compiled_identity, git, runtime_files, source_identity
 
@@ -36,8 +36,8 @@ def record_baseline_failure(out, folder, task, repetitions, captures, error):
             case.mkdir()
             blocked = arm in MODEL_ARMS and (task["task_id"], arm, repeat) not in captures
             record = {"task_id": task["task_id"], "parent_group": task["parent_group"], "source_group": task["source_group"],
-                      "category": task["category"], "expected_status": task["expected_status"], "arm": arm, "repeat": repeat,
-                      "status": "blocked" if blocked else "failed", "grade": None, "infrastructure_error": error,
+                      "category": task["category"], "subset": task.get("subset"), "expected_status": task["expected_status"],
+                      "arm": arm, "repeat": repeat, "status": "blocked" if blocked else "failed", "grade": None, "infrastructure_error": error,
                       "reason": "baseline_unavailable_paid_execution_disabled_no_capture" if blocked else "baseline_unavailable",
                       "actual_model_calls": 0, "actual_model_cost_usd": 0,
                       "record_path": str((case / "record.json").relative_to(out)).replace("\\", "/")}
@@ -55,7 +55,8 @@ def load_captures(path, corpus):
     value = strict_json(path.read_text(encoding="utf-8-sig"))
     if (not isinstance(value, dict) or set(value) != {"schema_version", "corpus_sha256", "records"}
             or value["schema_version"] != 1 or value["corpus_sha256"] != canonical_hash(corpus)
-            or not isinstance(value["records"], list) or len(value["records"]) > 216):
+            or not isinstance(value["records"], list)
+            or len(value["records"]) > len(corpus["tasks"]) * len(MODEL_ARMS) * corpus["model_repetitions"]):
         raise ValueError("invalid capture envelope or corpus identity")
     tasks = {t["task_id"] for t in corpus["tasks"]}
     records = {}
@@ -159,6 +160,26 @@ def summarize(records):
             "interval_scope": "Task-cluster bootstrap; repeated actions are not independent tasks. Six synthetic source groups are not independent musical performances."}
 
 
+def saturation(rules, classification):
+    """A rules score at ceiling cannot show a model lift; on development data it is also a tuning result."""
+    at_ceiling = rules["graded_records"] > 0 and rules["task_successes"] == rules["scheduled_records"]
+    if not at_ceiling:
+        note = "Rules are below ceiling on this corpus."
+    elif classification == "inspectable-development-regression":
+        note = ("Saturated development corpus: rules scored 15/24 when it was locked, then level-intent.ts was extended "
+                "with the corpus in view. The ceiling score is a tuning result and no model can show a lift over rules here. "
+                "Regression use only; the assistant-value target uses docs/evaluation/level-holdout.md.")
+    else:
+        note = "Rules score every task on this corpus; no model can show a lift over rules here."
+    return {"rules_at_ceiling": at_ceiling, "note": note}
+
+
+def subset_statistics(records):
+    """Prespecified subsets are summarized separately; development tasks have none."""
+    names = sorted({r.get("subset") for r in records} - {None})
+    return {name: summarize([r for r in records if r.get("subset") == name]) for name in names}
+
+
 def render_report(out, summary, records):
     rows = []
     for record in records:
@@ -169,13 +190,13 @@ def render_report(out, summary, records):
     (out / "report.html").write_text('<!doctype html><meta charset="utf-8"><title>ToneScope level evaluation</title>'
         '<style>body{font:16px/1.5 system-ui;max-width:1100px;margin:30px auto;padding:20px}td,th{padding:5px 12px;border-bottom:1px solid #bbb}pre{white-space:pre-wrap}</style>'
         '<h1>Level evaluation: offline native evidence</h1><p>Real baseline audio, independent grades. Model execution is disabled. Imported actions are not authenticated model runs. '
-        'This is inspectable development regression data, not a holdout or release qualification. Baseline task misses do not imply a broken evaluator.</p>'
+        + html.escape(summary["classification_note"]) + ' Baseline task misses do not imply a broken evaluator.</p><p>' + html.escape(summary["saturation"]["note"]) + '</p>'
         '<p><a href="summary.json">Identity, costs, failures and evidence hashes</a></p><pre>' + html.escape(json.dumps(summary["statistics"], indent=2)) +
         '</pre><table><tr><th>Task</th><th>Arm</th><th>Repeat</th><th>Outcome</th><th>Evidence</th></tr>' + "".join(rows) + '</table>', encoding="utf-8")
 
 
 def evaluate(args):
-    corpus = load_corpus()
+    corpus = load_named(args.corpus)
     captures = load_captures(args.captures, corpus)
     out, cli, runtime = Path(args.output).resolve(), Path(args.cli).resolve(), Path(args.runtime).resolve()
     if out.exists():
@@ -260,8 +281,8 @@ def evaluate(args):
                 view = decision_context(request, snapshot, baseline, task, arm)
                 write_json(run_folder / "request-context.json", view)
                 record = {"task_id": task["task_id"], "parent_group": task["parent_group"], "source_group": task["source_group"],
-                          "category": task["category"], "expected_status": task["expected_status"], "arm": arm, "repeat": repeat,
-                          "status": "completed", "grade": None, "actual_model_calls": 0, "actual_model_cost_usd": 0,
+                          "category": task["category"], "subset": task.get("subset"), "expected_status": task["expected_status"],
+                          "arm": arm, "repeat": repeat, "status": "completed", "grade": None, "actual_model_calls": 0, "actual_model_cost_usd": 0,
                           "request_context_sha256": canonical_hash(view), "historical_usage": None,
                           "record_path": str((run_folder / "record.json").relative_to(out)).replace("\\", "/")}
                 capture = captures.get((task["task_id"], arm, repeat))
@@ -305,16 +326,23 @@ def evaluate(args):
                 records.append(record)
 
     unchanged = source == source_identity(ROOT) and all(Path(p["path"]).is_file() and sha256(p["path"]) == p["sha256"] for p in inventory)
-    summary = {"schema_version": 1, "kind": "native-level-development-experiment", "status": "completed" if unchanged and not infrastructure else "failed",
+    holdout = corpus["classification"] != "inspectable-development-regression"
+    statistics = summarize(records)
+    if holdout:
+        statistics["by_subset"] = subset_statistics(records)
+    summary = {"schema_version": 1, "kind": "native-level-holdout-experiment" if holdout else "native-level-development-experiment", "status": "completed" if unchanged and not infrastructure else "failed",
                "classification": corpus["classification"], "holdout_qualified": False, "release_qualified": False,
                "live_qualification": "blocked", "paid_execution_enabled": False, "actual_model_calls": 0, "actual_model_cost_usd": 0,
                "created_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "corpus_sha256": canonical_hash(corpus),
                "corpus_tasks": len(corpus["tasks"]), "source_groups": len(corpus["fixtures"]), "records": len(records),
                "model_repetitions": corpus["model_repetitions"], "compiled_identity": compiled, "source_identity_sha256": source,
                "source_and_runtime_unchanged": unchanged, "working_tree_dirty": bool(git(ROOT, "status", "--porcelain")),
-               "runtime_files": inventory, "infrastructure_errors": infrastructure, "statistics": summarize(records),
+               "runtime_files": inventory, "infrastructure_errors": infrastructure, "statistics": statistics,
+               "corpus": args.corpus, "saturation": saturation(statistics["arms"]["rules"], corpus["classification"]),
+               "classification_note": ("Agent-authored holdout, frozen before the rules run; not independent, not a release or live qualification."
+                                       if holdout else "This is inspectable development regression data, not a holdout or release qualification."),
                "node_version": node_version, "python_version": sys.version.split()[0], "platform": platform.platform(),
-               "limitations": ["Synthetic inspectable tasks; not representative music or a holdout.", "Imported capture provenance is not authenticated.",
+               "limitations": ["Synthetic inspectable tasks; not representative music." + ("" if holdout else " Not a holdout."), "Imported capture provenance is not authenticated.",
                                "Replay latency is not model latency; historical usage is metadata, not current spend.",
                                "The rules baseline uses bounded level grammar; unsupported phrasing can abstain.",
                                "RMS/sample peak do not establish perceived loudness/true peak or musical preference."], "evidence": []}
@@ -322,7 +350,8 @@ def evaluate(args):
     summary["evidence"] = [{"path": str(p.relative_to(out)).replace("\\", "/"), "sha256": sha256(p)} for p in sorted(out.rglob("*")) if p.is_file()]
     write_json(out / "summary.json", summary)
     print(json.dumps({"status": summary["status"], "tasks": len(corpus["tasks"]), "records": len(records), "model_calls": 0,
-                      "rules_task_successes": summary["statistics"]["arms"]["rules"]["task_successes"], "output": str(out)}))
+                      "rules_task_successes": summary["statistics"]["arms"]["rules"]["task_successes"],
+                      "rules_at_ceiling": summary["saturation"]["rules_at_ceiling"], "output": str(out)}))
     return 0 if summary["status"] == "completed" else 1
 
 
@@ -332,6 +361,8 @@ def main():
     parser.add_argument("--runtime", default=str(ROOT / "services/audio-assistant"))
     parser.add_argument("--node", default="node")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--corpus", choices=("development", "holdout"), default="development",
+                        help="development = saturated regression corpus; holdout = frozen agent-authored holdout")
     parser.add_argument("--captures", help="Bounded offline captured actions; never executes a provider")
     args = parser.parse_args()
     try:

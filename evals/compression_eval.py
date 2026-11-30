@@ -18,6 +18,16 @@ from oracles import sha256, write_float_wav
 from provenance import compiled_identity, git, runtime_files, source_identity
 
 
+def saturation(rules):
+    """A rules score at ceiling on a development corpus cannot show any model lift."""
+    at_ceiling = rules["graded_records"] > 0 and rules["task_successes"] == rules["scheduled_records"]
+    return {"rules_at_ceiling": at_ceiling,
+            "note": ("Saturated development corpus: rules score every task. compression-rules.ts was developed alongside "
+                     "this corpus, so the score is a tuning result and no model can show a lift over rules here. "
+                     "Regression use only; see docs/evaluation/level-holdout.md." if at_ceiling
+                     else "Rules are below ceiling on this corpus.")}
+
+
 def registry(task):
     p = task["parameters"]
     fields = [("input", "inputDb", "dB"), ("output", "outputDb", "dB"),
@@ -163,6 +173,7 @@ def run(args):
                    "Threshold-only full-band, neutral gain/hard-knee, initially uncompressed baseline; no attack or musical preference claim.",
                    "Imported captures are unauthenticated; replay time and historical usage are not current model latency/spend.",
                    "Linked attenuation waveform checks do not prove the Faust algorithm; native graph and binary identities bind the actual render."], "evidence": []}
+    summary["saturation"] = saturation(summary["statistics"]["arms"]["rules"])
     rows = ''.join('<tr>' + ''.join('<td>' + html.escape(str(x)) + '</td>' for x in (r["task_id"], r["arm"], r["repeat"],
                    "blocked" if r["status"] == "blocked" else "success" if (r.get("grade") or {}).get("task_success") else "miss/failure")) +
                    '<td><a href="' + html.escape(r["record_path"]) + '">record</a></td></tr>' for r in records)
@@ -171,7 +182,8 @@ def run(args):
         '<p><a href="summary.json">Identity, costs and evidence hashes</a></p><pre>' + html.escape(json.dumps(summary["statistics"], indent=2)) + '</pre><table>' + rows + '</table>', encoding="utf-8")
     summary["evidence"] = [{"path": str(p.relative_to(out)).replace("\\", "/"), "sha256": sha256(p)} for p in sorted(out.rglob("*")) if p.is_file()]
     write_json(out / "summary.json", summary)
-    print(json.dumps({"status": summary["status"], "tasks": len(corpus["tasks"]), "records": len(records), "rules_task_successes": summary["statistics"]["arms"]["rules"]["task_successes"], "model_calls": 0, "output": str(out)}))
+    print(json.dumps({"status": summary["status"], "tasks": len(corpus["tasks"]), "records": len(records), "rules_task_successes": summary["statistics"]["arms"]["rules"]["task_successes"], "model_calls": 0,
+                      "rules_at_ceiling": summary["saturation"]["rules_at_ceiling"], "output": str(out)}))
     return 0 if summary["status"] == "completed" else 1
 
 

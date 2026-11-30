@@ -1,5 +1,11 @@
 # Level evaluation harness
 
+Saturation note (2026-11-30): the 15/24 rules score below predates the rules
+follow-up. `level-intent.ts` was extended after this corpus was locked and
+rules now score 24/24, a tuning result on a saturated corpus that cannot show
+any model lift. Assistant value now uses the frozen agent-authored holdout:
+`docs/evaluation/level-holdout.md` and `delivery/assistant-value-holdout.md`.
+
 Goal: implement the frozen level-task experiment with real native renders,
 production rules and no-intervention baselines, independent WAV grading, bounded
 capture replay, and inspectable outcome reports. Paid provider execution stays

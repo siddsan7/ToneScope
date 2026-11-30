@@ -1,0 +1,50 @@
+# Holdout freeze and collector path (specification, not implemented)
+
+Status: unimplemented. Needs independent review before any consent or paid
+call. It must be a separate small change that leaves the reviewed
+`tonescope-live-v1` path (`live_freeze.py`, `live_collect.py`,
+`live_protocol.json`) byte-for-byte unchanged.
+
+## Why
+
+The existing paid path is bound to protocol v1: 24 development level + 16
+development compression + 16 private transfer tasks, 180 slots, v1 claim gates.
+It cannot schedule the 75-task level holdout.
+
+## What the new path must bind
+
+1. **Protocol** `evals/holdout_protocol.json` (`protocol_id`
+   `tonescope-holdout-v1`, `live_authorized: false`) with its own lock. Same
+   per-request limits as v1 (8 tool calls, 3 candidates, 30 s render, 60 s
+   wall, 12,000 input / 4,000 output tokens).
+2. **Holdout identity**: the lock's `corpus_sha256`
+   `3b71cd99d1b92ab51bba100ee10a74010d6c37e2940facc87cd6d2377dfae365` and
+   `capability_spec_sha256`
+   `49417213fc10ad335f772823b22dacdde2393ee95667b9055b9f8a7815670686`, read
+   through `load_holdout()`. Refuse any other corpus.
+3. **Subsets**: every slot carries its task's `subset`; reports keep
+   varied-language and basic separate (as `level_eval.py --corpus holdout` does).
+4. **Slots**: primary arm `tool-grounded`, 75 tasks x 3 repeats = 225 scored
+   requests, plus 6 setup slots; no retries; one admission per slot. Optional
+   secondary arms (`single-model-no-tools`, `grounding-disabled`) only as a
+   separately consented second packet.
+5. **Paired baselines**: rules and unchanged audio from the same binary and
+   source identity, sealed in the freeze before consent.
+6. **Gates**: exactly `evals/holdout_gates.py` `GATES` (lift >= 0.15 with
+   paired 95% lower bound > 0 on varied-language rendered edits; basic parity
+   lower bound >= -0.10; declines >= 90% per subset; zero critical grades;
+   full coverage). Gate values are hashed into the manifest.
+7. **Consent digest**: canonical bytes binding the manifest hash, protocol
+   hash, binary/source/adapter identities, model id, verified price per
+   million tokens, ledger cap and per-request reservation. Same exact-bytes
+   rule as v1 (no digest rebuilt from parsed doubles).
+8. **Ledger**: a fresh experiment identity and its own cap; no transfer of
+   funds from v1 ledgers.
+9. **Output**: records convertible into `level_eval.py --corpus holdout`
+   records so `holdout_gates.py` produces the verdict unchanged.
+
+## Required tests before review
+
+Refuses a changed holdout or spec; schedules exactly 231 admissions; never
+loads a provider without the live flag, consent and preflight; per-subset
+report matches `holdout_gates.py` on synthetic records; v1 tests unchanged.

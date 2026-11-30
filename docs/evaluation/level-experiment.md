@@ -1,5 +1,13 @@
 # Native level experiment
 
+**Saturated: regression use only.** Rules scored 15/24 when this corpus was
+locked. `level-intent.ts` was then extended with the corpus in view, and rules
+now score 24/24. That 100% is a tuning result, and no model can show the
+targeted 15-point lift over rules on this set. `summary.json` repeats this
+under `saturation`. Assistant value is measured on the frozen holdout instead:
+`docs/evaluation/level-holdout.md` (`--corpus holdout`), with gates in
+`evals/holdout_gates.py` and the run plan in `delivery/assistant-value-holdout.md`.
+
 Run from the repository with the built CLI, installed service lockfile and Node24:
 
 ```powershell
