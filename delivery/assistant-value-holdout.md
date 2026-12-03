@@ -125,13 +125,18 @@ Gateway balance. Keep the Gateway key in a file outside the repository.
 $cli = 'build/windows-dev/tonescope_cli_artefacts/Release/tonescope_cli.exe'
 python evals/holdout_freeze.py --cli $cli --lockfile services/audio-assistant/package-lock.json --output artifacts/holdout-live/run
 python evals/holdout_collect.py --experiment artifacts/holdout-live/run --cli $cli --offline-baselines
-python evals/holdout_collect.py --experiment artifacts/holdout-live/run --cli $cli --prepare-consent --model openai/gpt-6-luna-fast --budget-usd 3 --consent <private-consent.json>
+python evals/holdout_collect.py --experiment artifacts/holdout-live/run --cli $cli --prepare-consent --model openai/gpt-6-luna-fast --budget-usd 4 --consent <private-consent.json>
 python evals/holdout_collect.py --experiment artifacts/holdout-live/run --cli $cli --run-consented-experiment --consent <private-consent.json> --preflight <preflight.json> --gateway-key-file <private-key-file>
 ```
 
-The run passes one setup slot first, then sends the 225 scored requests in
-schedule order and halts on any protocol failure. After each request it looks
-up every generation on Gateway and halts unless each reports `is_byok: true`.
+The preflight record must name the passed checks `independent_review`,
+`offline_tests`, `gateway_fallback_disabled` and `gateway_credit_balance_positive`,
+and carry the seal of the paired baselines. The run passes one setup slot
+first, then sends the 225 scored requests in schedule order and halts on any
+protocol failure. After each request it looks up every generation on Gateway
+and halts if any reports `is_byok: false` or cannot be looked up. A reply the
+SDK rejects without a generation id (no tool call) is counted as unverified,
+which is safe only because fallback to Vercel keys is off.
 `gates.json` holds the per-subset gate result; the holdout is agent-authored,
 so any lift is indicative only. Collection spec:
 [holdout-live-path-spec.md](../docs/evaluation/holdout-live-path-spec.md).
@@ -163,9 +168,9 @@ endpoint validator accepts this one and older ones only: newer sol and terra
 models list a `long_context` service-tier field the strict validator rejects.
 Ceilings from its endpoint, all tiers: $0.50 input and $1.50 output per
 million tokens. Worst case for 231 requests at the 12,000 / 4,000 token
-limits: **$2.77**; consent budget **$3.00**, within the user's approval of up
-to $30 (2026-12-02). BYOK requests also cost $0.20 per 1,000 at Gateway with
-fallback off.
+limits: **$2.77**, plus Gateway's BYOK fee of $0.20 per 1,000 requests for up
+to 1,848 generations ($0.37): **$3.14**. Consent budget **$4.00**, within the
+user's approval of up to $30 (2026-12-02).
 
 ## 4. Checks at `45a04d3` (rebuilt CLI)
 

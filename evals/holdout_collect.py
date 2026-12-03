@@ -15,8 +15,10 @@ The reviewed v1 collector (`live_collect.py`) is reused, not changed.
 import argparse
 import datetime
 import hashlib
+import http.client
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,12 +46,18 @@ CONSENT_FIELDS = {'schema_version', 'consent', 'experiment_id', 'budget_id', 'pr
 DATA_CLASSES = ['request_text', 'scalar_measurements', 'authorized_controls', 'identity_metadata']
 GENERATION_URL = 'https://ai-gateway.vercel.sh/v1/generation?id='
 LEVEL_ARMS = {'unchanged': 'no-assistant', 'rules': 'rules', 'model': 'tool-grounded'}
+# Gateway charges this per BYOK request when fallback to Vercel keys is off (AI Gateway pricing, read 2026-12-02).
+BYOK_FEE_USD_PER_REQUEST = 0.0002
+# Named checks a preflight must record as passed. Fallback-off is what makes an unidentifiable generation safe.
+PREFLIGHT_CHECKS = {'independent_review', 'offline_tests', 'gateway_fallback_disabled', 'gateway_credit_balance_positive'}
+FAILURE_GRADE = {'task_success': False, 'decision_success': False, 'audio_success': False, 'critical': True}
 
 
 def worst_case_usd(consent, requests):
+    """Token cost at the consented ceilings for every request, plus Gateway's BYOK fee for every generation."""
     per_request = (consent['limits']['input_tokens'] * consent['input_usd_per_million']
                    + consent['limits']['output_tokens'] * consent['output_usd_per_million']) / 1e6
-    return per_request * requests
+    return per_request * requests + BYOK_FEE_USD_PER_REQUEST * consent['max_generations']
 
 
 def consent_errors(consent, manifest, protocol, approved_limit_usd, now=None):
@@ -93,17 +101,18 @@ def consent_errors(consent, manifest, protocol, approved_limit_usd, now=None):
 
 
 def generation_ids(envelope):
-    """Gateway generation ids for every dispatched generation, or None when one cannot be identified."""
+    """Gateway ids of the dispatched generations, and how many generations have none.
+
+    The adapter records an id as soon as Gateway answers, before checking the reply. A reply with no
+    tool call is rejected by the SDK with an error that carries no id, and a call can fail before any
+    answer. Those count as unverified; with fallback to Vercel keys off they cannot bill Gateway credits.
+    """
     events = envelope['trace']['events']
     started = sum(e['category'] == 'generation_start' for e in events)
     ids = [e['provider_response_id'] for e in events if e['category'] == 'generation_end' and e.get('provider_response_id')]
-    if len(ids) == started:
-        return ids
-    # A provider call that failed before a response has no generation to look up.
-    reason = envelope.get('failure_category')
-    if len(ids) == started - 1 and envelope['status'] == 'failed' and reason == 'provider_call_failed_accounting_reserved':
-        return ids
-    return None
+    if len(ids) > started:
+        raise ValueError('generation_unverifiable')
+    return ids, started - len(ids)
 
 
 def generation_billing(generation_id, key, opener=urllib.request.urlopen, sleep=time.sleep, attempts=15):
@@ -119,7 +128,7 @@ def generation_billing(generation_id, key, opener=urllib.request.urlopen, sleep=
                 sleep(2)
                 continue
             raise ValueError('generation_lookup_failed') from None
-        except (urllib.error.URLError, TimeoutError, ValueError):
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError):
             raise ValueError('generation_lookup_failed') from None
         data = body.get('data', body) if isinstance(body, dict) else None
         if not isinstance(data, dict) or type(data.get('is_byok')) is not bool:
@@ -131,13 +140,18 @@ def generation_billing(generation_id, key, opener=urllib.request.urlopen, sleep=
 
 
 def byok_billing(envelope, key, lookup=generation_billing):
-    ids = generation_ids(envelope)
-    if ids is None:
+    """Look up every identified generation; any Gateway-credit billing halts.
+
+    A completed answer (ready, noop or abstain) must identify every generation. Unidentified generations
+    are accepted only on a failed, timed-out or canceled request, which the v1 rules score and continue.
+    """
+    ids, unverified = generation_ids(envelope)
+    if unverified and envelope['status'] in ('ready', 'noop', 'abstain'):
         raise ValueError('generation_unverifiable')
     billing = [lookup(i, key) for i in ids]
     if any(not b['is_byok'] for b in billing):
         raise ValueError('gateway_credit_fallback_detected')
-    return billing
+    return {'generations': billing, 'unverified_generations': unverified}
 
 
 def check_preflight(root, manifest, path):
@@ -145,11 +159,23 @@ def check_preflight(root, manifest, path):
     if (gate.get('stage') != 'holdout-preflight' or gate.get('status') != 'passed'
             or gate.get('manifest_sha256') != manifest['manifest_sha256'] or not gate.get('independent_review_sha256')):
         raise ValueError('reviewed_holdout_preflight_required')
-    if not gate.get('checks') or any(c.get('status') != 'passed' for c in gate['checks']):
+    checks = gate.get('checks') or []
+    if any(c.get('status') != 'passed' for c in checks) or not PREFLIGHT_CHECKS <= {c.get('name') for c in checks}:
         raise ValueError('holdout_preflight_checks_incomplete')
+    if gate.get('baseline_seal_sha256') != baseline_seal(read_json(root / 'records.json')):
+        raise ValueError('sealed_baselines_changed_or_missing')
     for artifact in gate.get('artifacts', []):
         if sha256(inside(root, artifact['path'])) != artifact['sha256']:
             raise ValueError('preflight_evidence_tamper')
+
+
+def baseline_seal(records):
+    """Digest of the paired unchanged and rules outcomes; bound into the preflight before any paid call."""
+    rows = [r for r in records if r['arm'] != 'model']
+    if not rows or any(r['status'] != 'completed' for r in rows):
+        return None
+    return canonical_hash([{k: r.get(k) for k in ('attempt_id', 'status', 'response_status', 'grade')}
+                           | {'candidate_sha256': (r.get('evidence') or {}).get('candidate_sha256')} for r in rows])
 
 
 def check_identities(manifest, args):
@@ -313,7 +339,7 @@ def attempt(root, manifest, record, task, args, live=None, persist=None):
         reason = str(exc) if isinstance(exc, ValueError) and str(exc) in (
             'gateway_credit_fallback_detected', 'generation_unverifiable', 'generation_lookup_failed',
             'generation_lookup_unavailable', 'generation_billing_unreadable') else 'invalid_or_missing_attempt_evidence'
-        record.update(status='failed', reason=reason, grade={'task_success': False, 'critical': True, 'errors': [reason]})
+        record.update(status='failed', reason=reason, grade={**FAILURE_GRADE, 'errors': [reason]})
         if is_model and request is not None:
             try:
                 record['accounting'] = accounting(root, request, live[0], live[1])
@@ -345,7 +371,7 @@ def report(root, manifest, records, setups):
     statistics = summarize(rows)
     statistics['by_subset'] = subset_statistics(rows)
     live = [r for r in [*records, *setups] if r['arm'] in ('model', 'setup') and r['attempted']]
-    billing = [b for r in live for b in r.get('gateway_billing', [])]
+    billing = [b for r in live for b in (r.get('gateway_billing') or {}).get('generations', [])]
     write_json(root / 'records.json', records)
     write_json(root / 'setup.json', setups)
     summary = {'kind': 'native-level-holdout-experiment', 'corpus_sha256': manifest['holdout']['corpus_sha256'],
@@ -356,6 +382,8 @@ def report(root, manifest, records, setups):
                'gateway_generations_checked': len(billing), 'gateway_generations_byok': sum(b['is_byok'] for b in billing),
                'byok_upstream_inference_cost_usd': sum(b['upstream_inference_cost'] or 0 for b in billing),
                'gateway_total_cost_usd': sum(b['total_cost'] or 0 for b in billing),
+               'gateway_generations_unverified': sum((r.get('gateway_billing') or {}).get('unverified_generations', 0) for r in live),
+               'baseline_seal_sha256': baseline_seal(records),
                'model_requests_attempted': sum(r['arm'] == 'model' and r['attempted'] for r in records),
                'setup_passed': any(setup_passed(r) for r in setups)}
     write_json(root / 'summary.json', summary)
@@ -366,6 +394,21 @@ def report(root, manifest, records, setups):
 
 
 def collect(args):
+    """Hold an exclusive lock so two collectors never share one experiment folder."""
+    lock = args.experiment.resolve() / '.collector.lock'
+    try:
+        handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise ValueError('collector_already_running_or_crashed_remove_lock_after_review') from None
+    try:
+        os.write(handle, str(os.getpid()).encode())
+        os.close(handle)
+        return collect_locked(args)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def collect_locked(args):
     root = args.experiment.resolve()
     manifest = verify_manifest(root, read_json(root / 'manifest.json'))
     protocol = read_json(ROOT / 'evals/holdout_protocol.json')
@@ -381,6 +424,8 @@ def collect(args):
         raise ValueError('record_schedule_drift')
     tasks = {t['key']: t for t in manifest['tasks']}
     if args.offline_baselines:
+        # Paired baselines come from the frozen binary, source and runtime, like the model arm.
+        check_identities(manifest, args)
         for record in records:
             if record['arm'] != 'model' and not record['attempted']:
                 attempt(root, manifest, record, tasks[record['task_key']], args)
@@ -391,8 +436,13 @@ def collect(args):
         if any(r['attempted'] and r['status'] != 'completed' for r in [*records, *setups] if r['arm'] in ('model', 'setup')):
             raise ValueError('prior_live_failure_requires_review_no_automatic_resume')
         live = consented(root, manifest, protocol, args)
-        write_json(root / 'collection-binding.json', {'manifest_sha256': manifest['manifest_sha256'], 'consent_sha256': live[1],
-                                                       'consent_file_sha256': sha256(args.consent)})
+        binding = {'manifest_sha256': manifest['manifest_sha256'], 'consent_sha256': live[1],
+                   'consent_file_sha256': sha256(args.consent), 'baseline_seal_sha256': baseline_seal(records)}
+        binding_path = root / 'collection-binding.json'
+        # A resumed run must use the same consent; the spending ledger would refuse another one mid-request.
+        if binding_path.exists() and read_json(binding_path) != binding:
+            raise ValueError('collection_consent_identity_changed')
+        write_json(binding_path, binding)
         if not any(setup_passed(r) for r in setups):
             slot = next((r for r in setups if not r['attempted']), None)
             if slot is None:

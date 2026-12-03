@@ -61,7 +61,9 @@ The collector also enforces a fully funded worst-case reservation.
    provider restriction does not stop that fallback. Before consent, that
    setting must be off. During collection, each generation's
    `GET https://ai-gateway.vercel.sh/v1/generation?id=...` must report
-   `is_byok: true`, otherwise collection halts. Gateway still needs a positive
+   `is_byok: true`, otherwise collection halts. A reply the SDK rejects without
+   a generation id is counted as unverified, so the preflight must record
+   fallback as disabled. Gateway still needs a positive
    credit balance for BYOK requests and charges $0.20 per 1,000 requests with
    fallback off. Source: Vercel AI Gateway BYOK and pricing documentation,
    read 2026-12-02.
