@@ -1,12 +1,11 @@
-# Holdout freeze and collector path (specification, partly implemented)
+# Holdout freeze and collector path
 
-Status: the protocol (`evals/holdout_protocol.json`, validated by
-`evals/holdout_protocol.py`) and the offline freeze (`evals/holdout_freeze.py`)
-exist. The service policy for this protocol and the collector do not. Needs
-independent review before any consent or paid call. It needs a separate
-protocol path that preserves the reviewed `tonescope-live-v1` path
-(`live_freeze.py`, `live_collect.py`, `live_protocol.json`) byte-for-byte
-unchanged.
+Status: implemented, pending independent review before any consent or paid
+call. Protocol `evals/holdout_protocol.json` (checked by
+`evals/holdout_protocol.py`), offline freeze `evals/holdout_freeze.py`, service
+policy in `live-policy.ts` and `live-admission.ts`, collector
+`evals/holdout_collect.py`. The reviewed `tonescope-live-v1` path
+(`live_freeze.py`, `live_collect.py`, `live_protocol.json`) is unchanged.
 
 ## Why
 
