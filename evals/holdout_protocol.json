@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "protocol_id": "tonescope-holdout-v1",
+  "live_authorized": false,
+  "holdout": {
+    "corpus": "evals/datasets/level-holdout-v1.json",
+    "corpus_sha256": "3b71cd99d1b92ab51bba100ee10a74010d6c37e2940facc87cd6d2377dfae365",
+    "capability_spec_sha256": "49417213fc10ad335f772823b22dacdde2393ee95667b9055b9f8a7815670686",
+    "classification": "agent-authored-holdout-not-independent"
+  },
+  "limits": {"tool_calls": 8, "candidates": 3, "render_seconds": 30, "wall_ms": 60000, "input_tokens": 12000, "output_tokens": 4000},
+  "schedule": {"holdout_tasks": 75, "primary_arm": "tool-grounded", "repetitions": 3, "paired_arms": ["unchanged", "rules"], "setup_requests": 6, "lifecycle_requests": 0, "scored_requests": 225, "maximum_requests": 231, "maximum_generations": 1848, "retries": 0},
+  "provider_route": {"model_creator": "openai", "provider_slug": "openai", "credential_source": "byok", "fallback_to_vercel_keys": "disabled", "pricing_source": "https://ai-gateway.vercel.sh/v1/models"},
+  "gates_sha256": "ddb6e33f341aa8451c2c5e9ff0851e89fd4002698af64540f70276d55f05e611"
+}
