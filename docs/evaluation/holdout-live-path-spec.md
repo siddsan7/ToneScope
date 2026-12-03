@@ -1,12 +1,11 @@
-# Holdout freeze and collector path (specification, partly implemented)
+# Holdout freeze and collector path
 
-Status: the protocol (`evals/holdout_protocol.json`, validated by
-`evals/holdout_protocol.py`) and the offline freeze (`evals/holdout_freeze.py`)
-exist. The service policy for this protocol and the collector do not. Needs
-independent review before any consent or paid call. It needs a separate
-protocol path that preserves the reviewed `tonescope-live-v1` path
-(`live_freeze.py`, `live_collect.py`, `live_protocol.json`) byte-for-byte
-unchanged.
+Status: implemented, pending independent review before any consent or paid
+call. Protocol `evals/holdout_protocol.json` (checked by
+`evals/holdout_protocol.py`), offline freeze `evals/holdout_freeze.py`, service
+policy in `live-policy.ts` and `live-admission.ts`, collector
+`evals/holdout_collect.py`. The reviewed `tonescope-live-v1` path
+(`live_freeze.py`, `live_collect.py`, `live_protocol.json`) is unchanged.
 
 ## Why
 
@@ -62,7 +61,9 @@ The collector also enforces a fully funded worst-case reservation.
    provider restriction does not stop that fallback. Before consent, that
    setting must be off. During collection, each generation's
    `GET https://ai-gateway.vercel.sh/v1/generation?id=...` must report
-   `is_byok: true`, otherwise collection halts. Gateway still needs a positive
+   `is_byok: true`, otherwise collection halts. A reply the SDK rejects without
+   a generation id is counted as unverified, so the preflight must record
+   fallback as disabled. Gateway still needs a positive
    credit balance for BYOK requests and charges $0.20 per 1,000 requests with
    fallback off. Source: Vercel AI Gateway BYOK and pricing documentation,
    read 2026-12-02.

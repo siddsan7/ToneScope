@@ -58,6 +58,12 @@ test('Gateway classifies SDK output failures without retaining response text', a
    assert.equal(result.status,'failed',`case ${index}`);
    assert.equal(result.reason,reason);
    assert.equal(result.preview,null);
+   const events=result.trace!.events;
+   // A rejected reply still names the billed generation, except a reply with no tool call: the SDK throws
+   // ToolChoiceViolationError for it, which carries no generation id (cases 0 to 2).
+   const ends=events.filter(e=>e.category==='generation_end').map(e=>e.provider_response_id);
+   const starts=events.filter(e=>e.category==='generation_start').length;
+   assert.deepEqual(ends,Array(index<3?starts-1:starts).fill('gen_mock'),`case ${index}`);
    assert.equal(result.authorization?.accounting_known,false);
    assert.equal(model.doGenerateCalls.length,2);
    assert.equal(result.trace?.events.filter(event=>event.category==='generation_start').length,2);
