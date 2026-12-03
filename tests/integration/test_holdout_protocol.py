@@ -55,6 +55,7 @@ class HoldoutProtocol(unittest.TestCase):
                 (lambda v: v["schedule"].update(scored_requests=168), "denominator mismatch"),
                 (lambda v: v["limits"].update(tool_calls=9), "production limits drift"),
                 (lambda v: v.update(live_authorized=True), "cannot authorize"),
+                (lambda v: v.update(note="unvalidated field"), "service does not accept"),
             )
             for change, message in cases:
                 with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):

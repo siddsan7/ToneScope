@@ -6,6 +6,7 @@ protocol (`live_protocol.py`), which stays unchanged.
 import argparse
 import json
 from pathlib import Path
+import re
 
 from holdout_gates import GATES
 from level_tasks import (HOLDOUT, HOLDOUT_CLASSIFICATION, HOLDOUT_LOCK, MODEL_ARMS, ROOT, canonical_hash,
@@ -72,6 +73,9 @@ def validate(protocol=PROTOCOL, lock=LOCK, holdout=HOLDOUT, holdout_lock=HOLDOUT
         raise ValueError("provider route drift")
     if value["gates_sha256"] != canonical_hash(GATES):
         raise ValueError("holdout gates drift")
+    accepted = re.search(r"export const HOLDOUT_PROTOCOL_SHA256='([a-f0-9]{64})';", policy_source)
+    if not accepted or accepted[1] != digest:
+        raise ValueError("service does not accept this protocol digest")
     return {"status": "passed", "protocol_sha256": digest, "scored_requests": scored,
             "maximum_requests": maximum, "maximum_generations": schedule["maximum_generations"],
             "provider_route": ROUTE, "live_authorized": False}
