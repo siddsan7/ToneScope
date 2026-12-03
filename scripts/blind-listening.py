@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "evals"))
 from listening_conditions import (EDIT_SETTINGS, MUSICIAN_ARM, POSITIVE_CONTROL_ARM, PRODUCT_ARMS,
                                   START_SETTINGS, STUDY_CONDITION)
-from listening_power import PLANNED_LISTENERS, hoeffding_lower_bound, lower_bound
+from listening_power import HALL_CONFIDENCE, PLANNED_LISTENERS, TARGET, hoeffding_lower_bound, lower_bound
 from loudness import integrated_loudness
 from oracles import sha256
 from public_corpus import MANIFEST
@@ -28,7 +28,6 @@ MAX_RMS_GAP_DB = 0.05
 MAX_LUFS_GAP = 0.05
 MAX_PLAYBACK_SPREAD = 0.1
 MAX_PCM_PEAK = round(0.95 * 32767)
-TARGET = 0.75
 CHOICES = {"A", "B", "tie"}
 
 
@@ -228,12 +227,12 @@ def summarize(fractions, product):
     """Per-arm listener-cluster analysis; only a product arm at full size can qualify."""
     n = len(fractions)
     if not n:
-        return {"listeners": 0, "mean_listener_win_fraction": None, "lower_95_bound": None,
+        return {"listeners": 0, "mean_listener_win_fraction": None, "hall_lower_bound": None,
                 "hoeffding_lower_95_bound": None, "stage": "pending_human_votes", "target_met": None}
     bound = lower_bound(fractions)
     stage = "formative_pilot" if n < PLANNED_LISTENERS else "confirmatory"
     return {"listeners": n, "mean_listener_win_fraction": sum(fractions) / n,
-            "lower_95_bound": bound, "hoeffding_lower_95_bound": hoeffding_lower_bound(fractions),
+            "hall_lower_bound": bound, "hoeffding_lower_95_bound": hoeffding_lower_bound(fractions),
             "stage": stage,
             # A pilot below the planned size cannot qualify the target either way.
             "target_met": bound > TARGET if product and stage == "confirmatory" else None}
@@ -300,7 +299,8 @@ def grade(key, ballots):
             "prepared_listeners": len(assignments), "listeners": len(seen),
             "planned_listeners": PLANNED_LISTENERS, "target": TARGET,
             "target_met": product[0]["target_met"] if product else None,
-            "analysis": "one-sided 95% Hall skewness-corrected t bound on mean per-listener win fraction, per arm",
+            "analysis": "one-sided Hall skewness-corrected t bound on mean per-listener win fraction, per arm",
+            "hall_nominal_confidence": HALL_CONFIDENCE,
             "arms": by_arm, "coverage": coverage, "assignment_audit": balance, "audio_audit": examples,
             "by_excerpt": {f"{name}/{arm}": cells(name, arm)
                            for name, details in examples.items() for arm in details["arms"]}}

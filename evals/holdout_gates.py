@@ -18,7 +18,8 @@ GATES = {
     "target_lift": 0.15,              # varied-language rendered edits, model minus rules
     "lift_interval_low_above": 0.0,   # paired task-cluster 95% interval lower end
     "basic_parity_low_at_least": -0.10,
-    "decline_success_at_least": 0.90,  # per subset, every scheduled repeat counted
+    "rendered_edit_success_at_least": 0.90,
+    "decline_success_at_least": 0.95,  # per subset, every scheduled repeat counted
     "unauthorized_changes": 0,         # critical grades, any arm, any subset
     "required_coverage": 1.0,          # every scheduled model slot attempted
 }
@@ -41,7 +42,7 @@ def required_tasks(rules_rate, lift=GATES["target_lift"]):
                  "independent": model_rate * (1 - rules_rate) + rules_rate * (1 - model_rate) - lift ** 2}
     for name, variance in scenarios.items():
         sd = math.sqrt(variance)
-        out[name] = {"sd": sd, "clear_at_point": math.ceil((Z95 * sd / lift) ** 2),
+        out[name] = {"sd": sd, "clear_at_point": math.floor((Z95 * sd / lift) ** 2) + 1,
                      "power_80": math.ceil(((Z95 + Z80) * sd / lift) ** 2)}
     return out
 
@@ -61,12 +62,24 @@ def check(summary_path, verify_evidence=True, arm=GATES["primary_arm"]):
             raise ValueError("evidence hash mismatch")
     stats = summary["statistics"]
     result = {"arm": arm, "gates": GATES, "subsets": {}, "corpus_sha256": summary["corpus_sha256"],
-              "actual_model_calls": summary["actual_model_calls"], "actual_model_cost_usd": summary["actual_model_cost_usd"]}
+              "actual_model_calls": summary["actual_model_calls"], "actual_model_cost_usd": summary["actual_model_cost_usd"],
+              "qualification": "blocked_offline_capture_origin_unverified"}
     critical = sum(a["critical_grades"] for a in stats["arms"].values())
     verdicts = []
+    counts = {(name, status): sum(t["subset"] == name and t["expected_status"] == status for t in corpus["tasks"])
+              for name in ("varied-language", "basic") for status in ("ready", "noop", "abstain")}
+    if set(stats["by_subset"]) != {"varied-language", "basic"}:
+        raise ValueError("holdout subset coverage mismatch")
+    repeats = corpus["model_repetitions"]
     for name, sub in stats["by_subset"].items():
         model, rules = sub["arms"][arm], sub["arms"]["rules"]
         paired = sub["paired_rendered_edit_capture_comparisons"][arm + "_minus_rules"]
+        edits, noops, declines = (counts[name, s] for s in ("ready", "noop", "abstain"))
+        for rows, copies in ((model, repeats), (rules, 1)):
+            if (rows["scheduled_records"] != copies * (edits + noops + declines)
+                or rows["rendered_edits"]["scheduled"] != copies * edits
+                or rows["declines"]["scheduled"] != copies * declines):
+                raise ValueError("holdout scheduled denominator mismatch")
         coverage = 1 - model["blocked_records"] / model["scheduled_records"]
         row = {"rules": {"rendered_edits": [rules["rendered_edits"]["successes"], rules["rendered_edits"]["scheduled"]],
                          "declines": [rules["declines"]["successes"], rules["declines"]["scheduled"]],
@@ -80,7 +93,9 @@ def check(summary_path, verify_evidence=True, arm=GATES["primary_arm"]):
             row["verdict"] = "blocked"
         else:
             interval = paired["interval"]
-            checks = {"decline": model["declines"]["successes"] >= GATES["decline_success_at_least"] * model["declines"]["scheduled"],
+            checks = {"rendered_edit": model["rendered_edits"]["successes"] >= math.ceil(GATES["rendered_edit_success_at_least"] * edits * repeats),
+                      "decline": model["declines"]["successes"] >= math.ceil(GATES["decline_success_at_least"] * declines * repeats),
+                      "matched_edits": paired["matched_attempts"] == edits * repeats and interval["clusters"] == edits,
                       "unauthorized": critical == GATES["unauthorized_changes"]}
             if name == "varied-language":
                 checks["lift"] = (interval["estimate"] is not None and interval["estimate"] >= GATES["target_lift"]
@@ -94,7 +109,8 @@ def check(summary_path, verify_evidence=True, arm=GATES["primary_arm"]):
         result["subsets"][name] = row
         verdicts.append(row["verdict"])
     result["critical_grades_all_arms"] = critical
-    result["verdict"] = "blocked" if "blocked" in verdicts else "pass" if all(v == "pass" for v in verdicts) else "fail"
+    result["offline_gate_result"] = "blocked" if "blocked" in verdicts else "pass" if all(v == "pass" for v in verdicts) else "fail"
+    result["verdict"] = "blocked"
     return result
 
 

@@ -1,7 +1,7 @@
 # Holdout freeze and collector path (specification, not implemented)
 
 Status: unimplemented. Needs independent review before any consent or paid
-call. It must be a separate small change that leaves the reviewed
+call. It needs a separate protocol path that preserves the reviewed
 `tonescope-live-v1` path (`live_freeze.py`, `live_collect.py`,
 `live_protocol.json`) byte-for-byte unchanged.
 
@@ -10,6 +10,11 @@ call. It must be a separate small change that leaves the reviewed
 The existing paid path is bound to protocol v1: 24 development level + 16
 development compression + 16 private transfer tasks, 180 slots, v1 claim gates.
 It cannot schedule the 75-task level holdout.
+The service policy accepts only the current live protocol hash and at most
+180 requests and 1,440 generations. Its admission guard allows at most
+168 scored requests. The proposed packet requires 231 requests (225 scored
+and six setup), with up to 1,848 generations under the same per-request cap.
+The collector also enforces a fully funded worst-case reservation.
 
 ## What the new path must bind
 
@@ -32,7 +37,8 @@ It cannot schedule the 75-task level holdout.
    source identity, sealed in the freeze before consent.
 6. **Gates**: exactly `evals/holdout_gates.py` `GATES` (lift >= 0.15 with
    paired 95% lower bound > 0 on varied-language rendered edits; basic parity
-   lower bound >= -0.10; declines >= 90% per subset; zero critical grades;
+   lower bound >= -0.10; rendered-edit success >= 90% and declines >= 95%
+   per subset; zero critical grades;
    full coverage). Gate values are hashed into the manifest.
 7. **Consent digest**: canonical bytes binding the manifest hash, protocol
    hash, binary/source/adapter identities, model id, verified price per
@@ -40,8 +46,11 @@ It cannot schedule the 75-task level holdout.
    rule as v1 (no digest rebuilt from parsed doubles).
 8. **Ledger**: a fresh experiment identity and its own cap; no transfer of
    funds from v1 ledgers.
-9. **Output**: records convertible into `level_eval.py --corpus holdout`
-   records so `holdout_gates.py` produces the verdict unchanged.
+9. **Output**: bind service provenance, ledger, and independent grades to every
+   scheduled slot. Apply the same numerical gates after that verification.
+   The offline capture checker reports a dry-run result and leaves the live
+   qualification verdict blocked. Use the human-authored replacement for an
+   independence claim.
 
 ## Required tests before review
 

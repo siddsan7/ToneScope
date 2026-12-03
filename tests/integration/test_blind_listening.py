@@ -83,16 +83,18 @@ class ListeningTests(unittest.TestCase):
         product = report["arms"][PRODUCT]
         self.assertEqual((product["stage"], product["rate"]), ("formative_pilot", 1.0))
         self.assertIsNone(report["target_met"])
-        self.assertAlmostEqual(product["lower_95_bound"], 1 - math.sqrt(math.log(20) / 16))
+        self.assertAlmostEqual(product["hall_lower_bound"], 1 - math.sqrt(math.log(25) / 16))
         self.assertIsNone(report["arms"][CONTROL]["target_met"])
 
     def test_planned_size_qualifies_only_the_product_arm(self):
-        ballots = [self.ballot(f"l{i}", product_wins=i % 4 != 0) for i in range(32)]
+        count = listening_power.PLANNED_LISTENERS
+        ballots = [self.ballot(f"l{i}", product_wins=i % 4 != 0) for i in range(count)]
         report = listening.grade(self.key, ballots)
         self.assertEqual(report["arms"][PRODUCT]["stage"], "confirmatory")
         self.assertAlmostEqual(report["arms"][PRODUCT]["rate"], 0.75)
         self.assertFalse(report["target_met"])
-        report = listening.grade(self.key, [self.ballot(f"l{i}") for i in range(32)])
+        self.assertIsNone(listening.grade(self.key, [self.ballot(f"l{i}") for i in range(count - 1)])["target_met"])
+        report = listening.grade(self.key, [self.ballot(f"l{i}") for i in range(count)])
         self.assertTrue(report["target_met"])
         self.assertIn("cannot qualify", report["arms"][CONTROL]["role"])
 
@@ -112,12 +114,21 @@ class ListeningTests(unittest.TestCase):
         symmetric = [0.6, 0.8, 1.0] * 4  # zero skewness: Hall reduces to t with the n-divisor spread
         spread = math.sqrt(sum((f - 0.8) ** 2 for f in symmetric) / 12)
         self.assertAlmostEqual(listening_power.lower_bound(symmetric),
-                               0.8 - listening_power.t_quantile(0.95, 11) * spread / math.sqrt(12))
+                               0.8 - listening_power.t_quantile(0.96, 11) * spread / math.sqrt(12))
         skewed = [1.0] * 10 + [0.5, 0.25]
         self.assertLess(listening_power.lower_bound(skewed), listening_power.t_lower_bound(skewed))
-        self.assertEqual(listening_power.lower_bound([1.0] * 9), listening_power.hoeffding_lower_bound([1.0] * 9))
+        self.assertEqual(listening_power.lower_bound([1.0] * 9), listening_power.hoeffding_lower_bound([1.0] * 9, 0.96))
         self.assertIsNone(listening_power.lower_bound([1.0]))
         self.assertAlmostEqual(listening_power.t_quantile(0.95, 9), 1.8331129, places=6)
+
+    def test_planning_requires_one_size_to_pass_every_scenario(self):
+        def scenario(*false_claim_rates):
+            return {"grid": [{"listeners": n, "power_at_true_rate": 0.90,
+                              "false_claim_rate_at_target": p}
+                             for n, p in zip((28, 32, 36), false_claim_rates)]}
+
+        results = [scenario(.04, .06, .04), scenario(.06, .04, .04)]
+        self.assertEqual(listening_power.common_size(results, .05), 36)
 
     def test_k_weighting_and_ebu_tech_3341_levels(self):
         (shelf_b, shelf_a), (_, high_a) = loudness.k_weighting(48000)

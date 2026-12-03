@@ -17,7 +17,7 @@ Audacity 3.7.9 is chosen because it is free, widely used, and was on 2026-11-30 
 
 The participant may use every stock Audacity feature, including the waveform and spectrogram views, selection, loop, undo, [Plot Spectrum](https://manual.audacityteam.org/man/plot_spectrum.html), [Filter Curve EQ](https://manual.audacityteam.org/man/filter_curve_eq.html), Graphic EQ and the [Compressor](https://manual.audacityteam.org/man/compressor.html) with its live graph. No third-party or AI plugins. Audacity can apply EQ to a selected passage only and ToneScope's EQ acts on the whole clip. Allow this and report it.
 
-**Not yet done:** Audacity has not been installed or rehearsed for this study. The feature descriptions above come from its manual. Complete the freeze checks below before enrollment.
+The official portable archive matched the pinned hash and started with an isolated profile. The [setup rehearsal](unassisted-task-evidence.md#recheck-on-2026-12-02) stopped before importing or exporting a clip. Complete the freeze checks below before enrollment.
 
 ### Same clips and audio chain
 

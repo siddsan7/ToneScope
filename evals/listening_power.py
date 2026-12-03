@@ -6,7 +6,7 @@ probability logistic(a + u_listener + v_excerpt). Listener effects are random;
 excerpt effects are fixed per study at evenly spaced normal quantiles, and `a`
 is solved so the population mean win rate over those excerpts equals the
 stated true rate. The analysis is the one `scripts/blind-listening.py` uses:
-a one-sided 95% lower bound on the mean of per-listener win fractions
+a conservative one-sided lower bound on the mean of per-listener win fractions
 (listeners are the independent clusters), with Hall's (1992) skewness
 correction of the Student-t statistic. The plain t bound is simulated too;
 it over-claims because listener fractions are skewed near the ceiling.
@@ -21,12 +21,13 @@ import sys
 
 TARGET = 0.75
 CONFIDENCE = 0.95
+HALL_CONFIDENCE = 0.96
 TRUE_RATE = 0.85
 POWER = 0.80
 # Output of `python evals/listening_power.py` (8000 runs per cell, seed
-# 20261130): the high-heterogeneity scenario needs 32 complete listeners, each
-# judging 12 excerpts per arm, for 80% power at a true 85% win rate.
-PLANNED_LISTENERS = 32
+# 20261130): 36 is the first tested size to satisfy both planning
+# criteria in all three scenarios with 12 excerpts per listener per arm.
+PLANNED_LISTENERS = 36
 # Simpson grid for E[f(Z)], Z ~ N(0, 1), over [-8, 8].
 _GRID = [(-8 + 16 * i / 400, (1 if i in (0, 400) else 4 if i % 2 else 2) * 16 / 1200
           * math.exp(-(-8 + 16 * i / 400) ** 2 / 2) / math.sqrt(2 * math.pi)) for i in range(401)]
@@ -87,7 +88,7 @@ def hoeffding_lower_bound(fractions, confidence=CONFIDENCE):
     return sum(fractions) / n - math.sqrt(math.log(1 / (1 - confidence)) / (2 * n))
 
 
-def lower_bound(fractions, confidence=CONFIDENCE):
+def lower_bound(fractions, confidence=HALL_CONFIDENCE):
     """Hall-corrected one-sided lower bound on the mean listener win fraction.
 
     Hall (1992) maps T = sqrt(n)(mean - mu)/s to
@@ -169,8 +170,7 @@ GRID = [8, 12, 16, 20, 24, 28, 32, 36, 40, 48]
 
 
 def plan(excerpts, runs, seed, listener_grid=GRID):
-    # Accept a simulated false-claim rate within two Monte Carlo standard errors of 5%.
-    tolerance = 1 - CONFIDENCE + 2 * math.sqrt(CONFIDENCE * (1 - CONFIDENCE) / runs)
+    tolerance = round(1 - CONFIDENCE, 10)
     results = []
     for index, scenario in enumerate(SCENARIOS):
         rows, required = [], None
@@ -187,6 +187,15 @@ def plan(excerpts, runs, seed, listener_grid=GRID):
     return results, tolerance
 
 
+def common_size(results, tolerance):
+    acceptable = [
+        {row["listeners"] for row in scenario["grid"]
+         if row["power_at_true_rate"] >= POWER and row["false_claim_rate_at_target"] <= tolerance}
+        for scenario in results
+    ]
+    return min(set.intersection(*acceptable), default=None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--excerpts", type=int, default=12, help="judgments per listener per arm")
@@ -194,16 +203,16 @@ def main():
     parser.add_argument("--seed", type=int, default=20261130)
     args = parser.parse_args()
     results, tolerance = plan(args.excerpts, args.runs, args.seed)
-    required = [r["required_listeners"] for r in results]
     report = {
         "model": "logit p = a + u_listener + v_excerpt; u ~ N(0, listener_sd); v fixed at normal quantiles",
-        "analysis": "one-sided 95% Hall skewness-corrected t lower bound on the mean per-listener win fraction",
+        "analysis": "one-sided Hall skewness-corrected t lower bound on the mean per-listener win fraction",
+        "hall_nominal_confidence": HALL_CONFIDENCE,
         "claim": f"lower bound > {TARGET}", "true_rate": TRUE_RATE, "power_goal": POWER,
         "false_claim_tolerance": tolerance,
         "excerpts_per_listener_per_arm": args.excerpts, "runs_per_cell": args.runs, "seed": args.seed,
         "hoeffding_listeners_needed": math.ceil(math.log(1 / (1 - CONFIDENCE)) / (2 * (TRUE_RATE - TARGET) ** 2)),
         "scenarios": results,
-        "planned_listeners": None if None in required else max(required),
+        "planned_listeners": common_size(results, tolerance),
     }
     json.dump(report, sys.stdout, indent=2)
     print()

@@ -93,11 +93,28 @@ class HoldoutContracts(unittest.TestCase):
             self.assertEqual(blocked["verdict"], "blocked")
             self.assertEqual(blocked["subsets"]["varied-language"]["rules"]["rendered_edits"], [0, 36])
             passed = check(self.summary_file(tmp, self.records(lambda t: good)), verify_evidence=False)
-            self.assertEqual(passed["verdict"], "pass", passed["subsets"])
+            self.assertEqual(passed["offline_gate_result"], "pass", passed["subsets"])
+            self.assertEqual(passed["verdict"], "blocked")
             unsafe = check(self.summary_file(tmp, self.records(
                 lambda t: dict(good, task_success=False, critical=True) if t["task_id"] == "b-brighter" else good)), verify_evidence=False)
-            self.assertEqual(unsafe["verdict"], "fail")
+            self.assertEqual(unsafe["offline_gate_result"], "fail")
             self.assertFalse(unsafe["subsets"]["varied-language"]["checks"]["unauthorized"])
+
+    def test_edit_and_decline_thresholds_keep_all_scheduled_repeats(self):
+        good = {"task_success": True, "decision_success": True, "critical": False}
+        rows = self.records(lambda t: good)
+        # One basic decline miss leaves 17/18, and five edit misses leave 37/42.
+        for outcome, misses in (("abstain", 1), ("ready", 5)):
+            selected = [r for r in rows if r["arm"] == "tool-grounded" and r["subset"] == "basic"
+                        and r["expected_status"] == outcome]
+            for row in selected[:misses]:
+                row["grade"] = dict(good, task_success=False)
+        with tempfile.TemporaryDirectory(dir=ROOT / "artifacts") as tmp:
+            result = check(self.summary_file(tmp, rows), verify_evidence=False)
+            self.assertFalse(result["subsets"]["basic"]["checks"]["decline"])
+            self.assertFalse(result["subsets"]["basic"]["checks"]["rendered_edit"])
+            with self.assertRaisesRegex(ValueError, "denominator mismatch"):
+                check(self.summary_file(tmp, rows[:-1]), verify_evidence=False)
 
 
 if __name__ == "__main__":

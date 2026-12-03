@@ -8,15 +8,13 @@ The earlier design had 8 listeners, 4 P3 excerpts and a Hoeffding interval. The 
 
 ## Sample size (`python evals/listening_power.py`, 8000 runs per cell, seed 20261130)
 
-The simulation model is: logit P(win) = a + listener effect + excerpt effect. It uses 12 excerpts per arm and a claim of "one-sided 95% lower bound > 0.75". Power is computed at a true rate of 85%. The false-claim rate is computed at a true rate of exactly 75%; the accepted limit is 5.5%, which is 5% plus two Monte Carlo standard errors.
+The simulation uses `logit P(win) = a + listener effect + excerpt effect`, with 12 excerpts per arm. The claim requires a one-sided Hall lower bound above 0.75. A 95% nominal cutoff at 32 listeners produced 5.525% false claims in the low-heterogeneity scenario. The revised plan uses a 96% nominal cutoff as a margin for the desired 95% coverage. It requires at least 80% simulated power at a true rate of 85% and at most 5% false claims at a true rate of 75% at the same sample size in every scenario.
 
-| Listeners (judgments per arm) | Power, low / moderate / high heterogeneity | False claims, Hall bound (high) | False claims, plain t (high) |
+| Listeners (judgments per arm) | Power, low / moderate / high heterogeneity | False claims, low / moderate / high heterogeneity | False claims, plain 95% t (high) |
 |---|---|---|---|
-| 8 (96) | 0.60 / 0.44 / 0.34 | 7.0% | 9.6% |
-| 16 (192) | 0.87 / 0.68 / 0.50 | 5.7% | 8.0% |
-| 24 (288) | 0.97 / 0.84 / 0.69 | 4.9% | 7.4% |
-| **32 (384)** | 0.99 / 0.93 / **0.82** | 5.2% | 7.6% |
-| 40 (480) | 1.00 / 0.97 / 0.90 | 5.3% | 7.3% |
+| 32 (384) | 99.0% / 91.2% / 77.9% | 4.61% / 4.36% / 4.06% | 7.64% |
+| **36 (432)** | 99.7% / 94.4% / **83.6%** | 4.18% / 4.34% / 4.11% | 7.04% |
+| 40 (480) | 99.7% / 96.1% / 87.5% | 4.60% / 4.30% / 4.20% | 7.28% |
 
 The three heterogeneity scenarios use these logit-scale standard deviations:
 
@@ -26,9 +24,7 @@ The three heterogeneity scenarios use these logit-scale standard deviations:
 | Moderate | 1.0 | 0.75 |
 | High | 1.5 | 1.0 |
 
-The smallest listener count that reaches 80% power while keeping false claims within the limit is 20, 24 and 32 respectively. The protocol plans for the worst case: **32 listeners**.
-
-The plain t bound over-claims in every scenario and at every size, at 5.7–9.6%. The Hall-corrected bound stays at 4.8–5.7% from 20 listeners up and reaches 6.1% at 16, so it can still slightly exceed 5%. Below 16 listeners neither bound holds its error rate.
+**36 complete listeners** is the first tested size that meets both criteria in all three scenarios. A second run at 36 listeners used 16,000 replications per cell and seed 20261202. It reproduced 83.49% power in the high-heterogeneity case. False-claim rates were 4.15%, 4.12% and 4.14% for low, moderate and high heterogeneity. The estimand is the mean listener win fraction for these frozen excerpts. The calibration applies to the simulated scenarios and has Monte Carlo error.
 
 ## Stimulus coverage
 
@@ -100,3 +96,4 @@ The packaged audition files were re-measured independently:
 
   The 24-trial page with both arms also passed.
 - **Original showcase.** Rebuilt with status `pass`. All 14 WAVs (12 audition and raw files plus 2 originals) and all 5 display assets are byte-identical to the base showcase.
+- **Integrated showcase.** The newer compressor-timing evaluator required the matching native CLI. After rebuilding the CLI at integration commit `9fe38ca`, the showcase passed. Its four processed compressor WAVs, timing plot and labeled page differ from the pinned original. Use the pinned source and binary for the byte-identity regression.

@@ -177,7 +177,15 @@ def saturation(rules, classification):
 def subset_statistics(records):
     """Prespecified subsets are summarized separately; development tasks have none."""
     names = sorted({r.get("subset") for r in records} - {None})
-    return {name: summarize([r for r in records if r.get("subset") == name]) for name in names}
+    stats = {}
+    for name in names:
+        rows = [r for r in records if r.get("subset") == name]
+        subset = summarize(rows)
+        subset["paired_rendered_edits_rules_minus_unchanged"] = summarize(
+            [r for r in rows if r["expected_status"] == "ready"]
+        )["paired_feasible_rules_minus_unchanged"]
+        stats[name] = subset
+    return stats
 
 
 def render_report(out, summary, records):

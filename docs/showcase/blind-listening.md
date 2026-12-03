@@ -24,21 +24,21 @@ These are public stimuli, not a holdout. A result covers these 12 excerpts and t
 
 Each edit is matched to its starting tone by ITU-R BS.1770-4 gated integrated loudness (LUFS, implemented in `evals/loudness.py`). All clips of an excerpt then share one headroom gain, so the sample peak stays at or below 0.95 full scale.
 
-LUFS was chosen over RMS because a high-cut removes energy that RMS counts equally at every frequency. RMS matching would then raise the edit's low mids and make it louder to the ear, which biases "less harsh" answers. K-weighting approximates the ear's frequency dependence, so it removes most of that bias. It is still a model of perceived loudness, not a measurement of it.
+RMS weights all frequencies equally. Matching RMS after a high cut can give the low mids extra gain and influence the comparison. BS.1770 applies frequency weighting and gates quiet blocks before measuring integrated loudness. Use it to reduce level as a cue. Treat the result as a loudness estimate. [ITU-R BS.1770-4](https://www.itu.int/rec/R-REC-BS.1770-4-201510-S/en)
 
 `prepare` re-measures the actual PCM16 audition files and rejects any pair more than 0.05 LU apart. Both the loudness gap and the RMS gap are reported. The original dry/processed showcase stays RMS-matched so its frozen bytes do not change; it is a demonstration, not this study.
 
 ## Analysis and sample size
 
-Listeners are the independent units. Each listener's win fraction per arm is the mean over their 12 judgments for that arm, and judgments within a listener are allowed to correlate. The bound is a one-sided 95% lower confidence bound on the mean listener win fraction. It uses Hall's (1992) skewness-corrected t statistic, inverted in closed form (`evals/listening_power.py`). The plain t bound was rejected: simulation shows it over-claims (5.7–9.6% false claims at a nominal 5%) because win fractions bunch near 1. Hoeffding's bound is also reported. It is valid without assumptions but would need 150 listeners.
+Listeners are the independent units. Each listener's win fraction per arm is the mean of their 12 judgments. Judgments within a listener can correlate. Use a one-sided lower bound on the mean listener win fraction from Hall's skewness-corrected t statistic. Use 96% nominal confidence to leave margin for the desired 95% coverage in the simulated scenarios. This is an approximate bound. The grader also reports a 95% Hoeffding bound, which assumes independent listener fractions bounded by 0 and 1. [Hall (1992)](https://doi.org/10.1111/j.2517-6161.1992.tb01876.x)
 
 `python evals/listening_power.py` simulates listener and excerpt random effects on the logit scale. It solves for the stated true win rate exactly and records power and false-claim rate.
 
-**Planned sample:** **32 complete listeners**, each judging all 12 excerpts per arm. That is 384 judgments per arm, or 24 trials per listener when both arms run. This size gives at least 80% power to show a lower bound above 75% when the true rate is 85%, under the highest heterogeneity simulated (listener SD 1.5, excerpt SD 1.0 on the logit scale). It holds the false-claim rate within Monte Carlo error of 5%.
+**Planned sample:** **36 complete listeners**, each judging all 12 excerpts per arm. That is 432 judgments per arm, or 24 trials per listener when both arms run. In the simulation, 36 was the first tested size with at least 80% power at a true rate of 85% and at most 5% false claims at a true rate of 75% in all three scenarios. The lower bound must exceed 75% to qualify.
 
-Recruit until 32 complete ballots are admitted. Do not look at results before then and do not stop early. Report every non-completion.
+Recruit until 36 complete ballots are admitted. Wait until that point to inspect results. Report every non-completion.
 
-A run with fewer listeners is a **formative pilot**. That includes the earlier eight-listener plan, which has 34–60% power and a 7% false-claim rate. `grade` labels such a run `formative_pilot` and returns `target_met: null`. Use it to find playback, wording or stimulus problems. It cannot qualify the target, even if every judgment is a win.
+A run with fewer listeners is a **formative pilot**, including the earlier eight-listener plan. `grade` labels such a run `formative_pilot` and returns `target_met: null`, even if every judgment is a win. Use the pilot to find playback, wording or stimulus problems.
 
 ## Run
 
@@ -48,7 +48,7 @@ python scripts/listening-study.py extract --corpus .tools/public-corpus --output
 python scripts/listening-study.py start-sessions --sources artifacts/listening/sources --output artifacts/listening/start-sessions
 # Musicians edit in ToneScope from these sessions and save <recording id>.json into artifacts/listening/musician-sessions.
 python scripts/listening-study.py render --sources artifacts/listening/sources --cli build/windows-dev/tonescope_cli_artefacts/Release/tonescope_cli.exe --musician-sessions artifacts/listening/musician-sessions --output artifacts/listening/render
-python scripts/blind-listening.py prepare --showcase artifacts/listening/render --output artifacts/listening/blind --listeners 32
+python scripts/blind-listening.py prepare --showcase artifacts/listening/render --output artifacts/listening/blind --listeners 36
 python scripts/blind-listening.py grade --key artifacts/listening/blind/private-key.json path/to/ballot-*.json
 ```
 
@@ -63,7 +63,7 @@ Pass only ballots from distinct consenting listeners who finished the protocol. 
 `target_met` is true only when all of these hold:
 
 - the arm is the product arm;
-- at least 32 listeners are admitted;
+- at least 36 listeners are admitted;
 - the Hall lower bound exceeds 0.75.
 
 If the positive control fails to show a reduction, the study is not sensitive enough and a product-arm null result says nothing. Report the bounds, admitted and assigned listener counts, coverage, and any departure from this protocol with every result.
