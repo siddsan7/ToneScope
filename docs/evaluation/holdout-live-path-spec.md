@@ -1,9 +1,12 @@
-# Holdout freeze and collector path (specification, not implemented)
+# Holdout freeze and collector path (specification, partly implemented)
 
-Status: unimplemented. Needs independent review before any consent or paid
-call. It needs a separate protocol path that preserves the reviewed
-`tonescope-live-v1` path (`live_freeze.py`, `live_collect.py`,
-`live_protocol.json`) byte-for-byte unchanged.
+Status: the protocol (`evals/holdout_protocol.json`, validated by
+`evals/holdout_protocol.py`) and the offline freeze (`evals/holdout_freeze.py`)
+exist. The service policy for this protocol and the collector do not. Needs
+independent review before any consent or paid call. It needs a separate
+protocol path that preserves the reviewed `tonescope-live-v1` path
+(`live_freeze.py`, `live_collect.py`, `live_protocol.json`) byte-for-byte
+unchanged.
 
 ## Why
 
@@ -51,6 +54,18 @@ The collector also enforces a fully funded worst-case reservation.
    The offline capture checker reports a dry-run result and leaves the live
    qualification verdict blocked. Use the human-authored replacement for an
    independence claim.
+10. **Provider route**: an `openai/...` model routed only to the `openai`
+   provider through AI Gateway, billed to the team's stored OpenAI key (BYOK).
+   Earlier v1 runs used the `azure` provider, which a stored OpenAI key does not
+   cover. Gateway retries a failed BYOK request on Vercel's keys and bills
+   Gateway credits unless the team turns off **Fallback to Vercel Keys**; a
+   provider restriction does not stop that fallback. Before consent, that
+   setting must be off. During collection, each generation's
+   `GET https://ai-gateway.vercel.sh/v1/generation?id=...` must report
+   `is_byok: true`, otherwise collection halts. Gateway still needs a positive
+   credit balance for BYOK requests and charges $0.20 per 1,000 requests with
+   fallback off. Source: Vercel AI Gateway BYOK and pricing documentation,
+   read 2026-12-02.
 
 ## Required tests before review
 
