@@ -21,7 +21,7 @@ human-authored replacement are in `docs/evaluation/level-holdout.md`.
 
 | Identity | Value |
 |---|---|
-| Freeze commit (before any rules run) | `9c2bd76` |
+| Freeze commit (before any rules run, current branch history) | `0b3c477` |
 | Corpus canonical SHA-256 | `3b71cd99d1b92ab51bba100ee10a74010d6c37e2940facc87cd6d2377dfae365` |
 | Capability spec SHA-256 (LF) | `49417213fc10ad335f772823b22dacdde2393ee95667b9055b9f8a7815670686` |
 | Run commit / compiled CLI | `45a04d364c00247e04cde44eb097ae462f70fbb9`, clean tree |
@@ -67,7 +67,8 @@ separately:
 |---|---|---|
 | Rendered-edit lift, model minus rules | estimate >= 0.15 and paired 95% lower bound > 0 | not gated |
 | Parity, model minus rules | not gated | paired 95% lower bound >= -0.10 |
-| Correct declines (all repeats) | >= 90% of 33 slots | >= 90% of 18 slots |
+| Rendered-edit success | at least 98/108 (90% minimum) | at least 38/42 (90% minimum) |
+| Correct declines (all repeats) | at least 32/33 (95% minimum) | 18/18 (95% minimum) |
 | Unauthorized changes (critical grades, every arm) | 0 | 0 |
 | Coverage | every scheduled slot attempted, else "blocked" | same |
 
@@ -103,16 +104,19 @@ python evals/level_eval.py --corpus holdout --cli build/windows-dev/tonescope_cl
 python evals/holdout_gates.py artifacts/holdout-<head>/summary.json
 ```
 
-Paid run, **needs holdout freeze path (unimplemented, needs independent
-review before consent)**. Spec: `docs/evaluation/holdout-live-path-spec.md`.
-The reviewed v1 paid path (`live_freeze.py`, `live_collect.py`) stays
-unchanged. Command shape once that path exists:
+Score a separately acquired capture offline, after it has been formatted
+against the frozen corpus and review has authorized access to it:
 
 ```powershell
-python evals/holdout_freeze.py --cli <final-cli> --lockfile services/audio-assistant/package-lock.json --output artifacts/holdout-live/freeze
-python evals/holdout_collect.py --experiment artifacts/holdout-live/freeze --cli <final-cli> --runtime services/audio-assistant --run-consented-experiment --consent <private-consent.json> --preflight <preflight.json>
-python evals/holdout_gates.py <collected-holdout-summary.json>
+python evals/level_eval.py --corpus holdout --cli build/windows-dev/tonescope_cli_artefacts/Release/tonescope_cli.exe --captures artifacts/holdout-captures.json --output artifacts/holdout-replay
+python evals/holdout_gates.py artifacts/holdout-replay/summary.json
 ```
+
+The replay command checks the numerical gates on the capture. Live qualification
+stays blocked because the replay has no authenticated model origin. No paid
+command exists for this holdout. The current v1 collector and service are locked
+to a different protocol hash and a smaller admissions schedule. The new path
+and review requirements are in [the collection spec](../docs/evaluation/holdout-live-path-spec.md).
 
 ### Cost estimate (GPT-4.1 historical probe)
 
@@ -127,14 +131,11 @@ Primary arm: 75 tasks x 3 repeats = 225 scored + 6 setup = 231 requests,
 | $0.0072734 per request x 231 | $1.68 |
 | Worst case, $0.056 per-request limit x 231 | $12.94 |
 
-Proposed ledger cap: **$6.00** for the primary arm only. It covers the
-per-success estimate at a 100% success rate. The ledger halts at the cap, so
-the worst case cannot be reached. Adding the two secondary arms (450 more
-requests) would need a separate consent, at about $3.27 per request basis or
-$25.20 worst case. Before running, the user needs to approve the budget in
-chat, the Gateway balance must be funded (last recorded about $9.6 on
-2026-11-28, not rechecked), and the freeze path must be built and
-independently reviewed.
+Planning estimate: **$5.46** for the primary arm using the historical cost per
+successful edit. At the historical token prices, a full-schedule consent
+using the existing reservation policy would require a **$12.94 cap**. That
+cap is a worst-case reservation. New provider verification, funding, approval
+and independent review of a compatible collector are prerequisites to a live run.
 
 ## 4. Checks at `45a04d3` (rebuilt CLI)
 
