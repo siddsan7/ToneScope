@@ -15,6 +15,14 @@ Software checks for [the pilot protocol](unassisted-task-pilot.md), run on 2026-
 | Bundle manifest | 44 of 44 listed hashes verified |
 | Regeneration into a second folder | all audio, `trials/` files and the scoring key byte-identical; 13 private JSON records differ, as they record output paths |
 
+## Recheck on 2026-12-02
+
+On clean integrated head `b419eb99ab9c6871eba5fa23c9b64b28cf0526eb`, the frontend passed 22/22 and UI support passed 7/7. The production frontend build, Windows configure, native desktop and CLI build, and embedded comparison passed. Both views reported 256 spectrum bins, 13.186 dB largest EQ bin change, 27.348 dB peak compressor reduction, and 0 dB at the zero threshold. The tested desktop SHA-256 was `aa01257b830f9e790161db34f021d75fcf79d6e6af6ebf25dd999150426acb72`.
+
+The four-session preflight stopped at the first **Open ToneScope session** dialog on two runs. The Windows UI Automation helper timed out before it opened H-A, so the eight assistant requests were never reached on this head. The 8/8 result in the table above belongs to the earlier build. Use the same preflight command on a Windows desktop where dialog automation works. Logs are under `artifacts/task-audacity-rehearsal/`.
+
+The [official Audacity 3.7.9 portable archive](https://github.com/audacity/audacity/releases/tag/Audacity-3.7.9) matched the protocol's SHA-256. The executable reported file version 3.7.9.0 and created an isolated `Portable Settings` profile. The scripting client did not get a command response and the Windows computer-use bridge was unavailable. No Audacity trial clip was imported or exported. The compressor freeze check and independent listening still block enrollment.
+
 ## Probe results
 
 Embedded comparison on the synthetic demo, identical in both views: 256 spectrum bins, 13.188 dB largest EQ bin change, 27.345 dB peak compressor gain reduction, 0 dB at zero threshold. The gain-reduction trace is visible only in Microscope.
